@@ -108,8 +108,9 @@ Sama seperti sebelumnya, ditambah dua hal:
 ## Belum dikerjakan dan keputusan terbuka
 - Pengembalian dana (refund), saldo pelanggan, pengeluaran operasional, dan laporan laba masuk Fase 4. Untuk
   sekarang, saldo pengembalian hanya dicatat di order (`creditIdr`).
-- Keputusan Fase 3 sudah diajukan dan sistem memakai usulan default (lihat `docs/DECISIONS.md`). Berat minimum 1 kg
-  belum diisi di Setting Kargo, jadi nilainya masih 0 sampai Anda setuju.
+- Keputusan 6, 7, 13 dan foto gudang sudah disetujui (lihat `docs/DECISIONS.md`). Seed sekarang memakai berat
+  minimum 1 kg; untuk database yang sudah berjalan, ubah di Setting Kargo. Aturan lebih berat di luar toleransi
+  (tagih penuh selisih) masih menunggu konfirmasi.
 - Edit status produk manual dari form "Edit produk" (fitur Fase 1) masih ada. Form itu bisa melewati pencatatan
   pembelian. Saran saya: dihapus di Fase 4 setelah tim terbiasa dengan tombol aksi.
 - Asuransi (#16) ditunda sampai ada info dari mitra kargo.

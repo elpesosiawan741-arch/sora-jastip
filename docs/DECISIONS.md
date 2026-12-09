@@ -10,13 +10,17 @@
 
 Keputusan 6 sampai 18 masih terbuka; lihat dokumen rencana MVP.
 
-## Diajukan untuk Fase 3 (2026-12-09), menunggu jawaban — sistem memakai usulan ini dan semuanya bisa diubah
+| 6 | Berat minimum dan cara timbang | Tiap order dikemas dan ditimbang sendiri; berat tertagih minimum 1 kg per order | 2026-12-09 |
+| 13 | Barang bermasalah saat inspeksi | Admin kirim foto lewat WhatsApp, pelanggan pilih kirim apa adanya / retur ke toko / refund, admin mencatat di order | 2026-12-09 |
+| 7 | Ongkir kurir lokal Indonesia | Dibayar langsung oleh pelanggan atau COD; tidak ditagih lewat sistem, hanya kurir dan resi yang dicatat | 2026-12-09 |
+| F | Foto gudang | Ditampilkan ke pelanggan, kecuali ditandai internal oleh admin | 2026-12-09 |
+
+## Masih terbuka
 
 | No | Keputusan | Usulan yang sedang dipakai |
 | --- | --- | --- |
-| 6 | Berat minimum dan cara timbang | Tiap order dikemas dan ditimbang sendiri; minimum 1 kg per order (nilai di Setting Kargo masih 0 sampai disetujui) |
-| T | Selisih berat di luar toleransi 5% | Lebih berat: pelanggan setujui lalu bayar seluruh selisih sebelum dikirim. Lebih ringan: tetap sesuai penawaran (sesuai keputusan 1) |
-| 13 | Barang bermasalah | Admin kirim foto lewat WhatsApp, pelanggan pilih kirim apa adanya / retur ke toko / refund, admin mencatat |
-| 7 | Ongkir kurir lokal | Tidak ditagih lewat sistem; hanya nama kurir dan resi yang dicatat |
-| F | Foto gudang | Tampil ke pelanggan, kecuali ditandai internal |
-| 12 | Stok habis | Produk itu dibatalkan dan harganya dicatat sebagai saldo pengembalian (pembayaran refund di Fase 4) |
+| T | Berat aktual lebih berat di luar toleransi 5% | Pelanggan setujui lalu bayar seluruh selisih sebelum dikirim. (Lebih ringan: tetap sesuai penawaran, sesuai keputusan 1.) |
+| 12 | Stok habis / refund | Produk itu dibatalkan dan harganya dicatat sebagai saldo pengembalian (pembayaran refund di Fase 4) |
+| 16 | Asuransi | Ditunda sampai ada info dari mitra kargo |
+
+Keputusan lain (8–11, 14, 15, 17, 18): lihat dokumen rencana MVP.

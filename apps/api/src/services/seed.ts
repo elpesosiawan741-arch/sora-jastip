@@ -30,7 +30,7 @@ const INITIAL = {
     volumetricDivisor: 5000,
     weightRounding: 'ceil',
     roundingStepKg: 1,
-    minChargeableKg: 0, // pending business decision #6
+    minChargeableKg: 1, // decision #6 (2026-12-09): 1 kg per order
     varianceTolerancePercent: 5,
   }),
   general: generalSettingsSchema.parse({
