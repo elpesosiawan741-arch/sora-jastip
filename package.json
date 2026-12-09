@@ -1,0 +1,31 @@
+{
+  "name": "sora-jastip",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Sora Jastip — Japan-to-Indonesia shopping proxy platform",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev:web": "npm run dev -w @sora/web",
+    "dev:admin": "npm run dev -w @sora/admin",
+    "dev:api": "npm run dev -w @sora/api",
+    "emulators": "firebase emulators:start --project demo-sora-jastip --import=./.emulator-data --export-on-exit",
+    "seed": "npm run seed -w @sora/api",
+    "set-role": "npm run set-role -w @sora/api --",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "test:unit": "npm run test -w @sora/shared",
+    "test:emulator": "firebase emulators:exec --project demo-sora-jastip --only auth,firestore,storage \"npm run test:integration -w @sora/api\"",
+    "test": "npm run test:unit && npm run test:emulator"
+  },
+  "devDependencies": {
+    "firebase-tools": "^15.0.0",
+    "typescript": "~5.7.0"
+  }
+}

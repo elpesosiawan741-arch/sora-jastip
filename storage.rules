@@ -1,0 +1,45 @@
+rules_version = '2';
+
+// Sora Jastip Storage rules.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function role() { return request.auth == null ? 'anonymous' : request.auth.token.get('role', 'customer'); }
+    function isStaff() { return role() in ['super_admin', 'order_admin', 'japan_ops', 'cargo_admin', 'finance']; }
+    function isOwner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function isImage() { return request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif)'); }
+    function isImageOrPdf() { return isImage() || request.resource.contentType == 'application/pdf'; }
+    function under(mb) { return request.resource.size < mb * 1024 * 1024; }
+
+    // Product photos attached by customers to a request. Create-only: no overwrite, no delete.
+    match /requests/{uid}/{fileName} {
+      allow read: if isOwner(uid) || isStaff();
+      allow create: if resource == null && isOwner(uid) && isImage() && under(5);
+      allow update, delete: if false;
+    }
+
+    // Payment proofs (Phase 2). Same pattern; PDF allowed.
+    match /payments/{uid}/{fileName} {
+      allow read: if isOwner(uid) || role() in ['super_admin', 'finance', 'order_admin'];
+      allow create: if resource == null && isOwner(uid) && isImageOrPdf() && under(5);
+      allow update, delete: if false;
+    }
+
+    // Warehouse photos and purchase receipts (Phase 3) are uploaded by staff.
+    match /warehouse/{orderId}/{fileName} {
+      allow read: if isStaff();
+      allow create: if resource == null && isStaff() && isImage() && under(10);
+      allow update, delete: if false;
+    }
+
+    match /receipts/{purchaseId}/{fileName} {
+      allow read: if role() in ['super_admin', 'japan_ops', 'finance'];
+      allow create: if resource == null && role() in ['super_admin', 'japan_ops'] && isImageOrPdf() && under(10);
+      allow update, delete: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,157 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import { collection, doc, getDoc, getDocs, query, setDoc, where, updateDoc } from 'firebase/firestore';
+import { ref, uploadBytes, getBytes } from 'firebase/storage';
+import { afterAll, beforeAll, describe, it } from 'vitest';
+
+let env: RulesTestEnvironment;
+const root = resolve(__dirname, '../../..');
+
+const [fsHost, fsPort] = (process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080').split(':');
+const [stHost, stPort] = (process.env.FIREBASE_STORAGE_EMULATOR_HOST ?? '127.0.0.1:9199').split(':');
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-sora-jastip',
+    firestore: { rules: readFileSync(resolve(root, 'firestore.rules'), 'utf8'), host: fsHost!, port: Number(fsPort) },
+    storage: { rules: readFileSync(resolve(root, 'storage.rules'), 'utf8'), host: stHost!, port: Number(stPort) },
+  });
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'users/alice'), { name: 'Alice', role: 'customer' });
+    await setDoc(doc(db, 'users/bob'), { name: 'Bob', role: 'customer' });
+    await setDoc(doc(db, 'orders/o1'), { customerId: 'alice', status: 'new_request' });
+    await setDoc(doc(db, 'orders/o1/items/i1'), { customerId: 'alice', url: 'https://a.jp' });
+    await setDoc(doc(db, 'orders/o1/events/e1'), { customerId: 'alice', visibleToCustomer: true, note: 'dibuat' });
+    await setDoc(doc(db, 'orders/o1/events/e2'), { customerId: 'alice', visibleToCustomer: false, note: 'internal' });
+    await setDoc(doc(db, 'settings/general'), { value: { businessName: 'Sora Jastip' } });
+    await setDoc(doc(db, 'settings/pricing'), { value: { referenceRate: 110 } });
+    await setDoc(doc(db, 'settings/cargo'), { value: { internalCostPerKg: 230000 } });
+    await setDoc(doc(db, 'auditLogs/a1'), { action: 'x' });
+    await setDoc(doc(db, 'counters/orders_2612'), { value: 1 });
+  });
+});
+
+afterAll(async () => {
+  await env?.cleanup();
+});
+
+const alice = () => env.authenticatedContext('alice').firestore();
+const bob = () => env.authenticatedContext('bob').firestore();
+const staff = (role: string) => env.authenticatedContext(`staff-${role}`, { role }).firestore();
+const anon = () => env.unauthenticatedContext().firestore();
+
+describe('firestore: orders', () => {
+  it('owner reads own order and items; others cannot', async () => {
+    await assertSucceeds(getDoc(doc(alice(), 'orders/o1')));
+    await assertSucceeds(getDoc(doc(alice(), 'orders/o1/items/i1')));
+    await assertFails(getDoc(doc(bob(), 'orders/o1')));
+    await assertFails(getDoc(doc(bob(), 'orders/o1/items/i1')));
+    await assertFails(getDoc(doc(anon(), 'orders/o1')));
+  });
+
+  it('customer lists only own orders', async () => {
+    await assertSucceeds(getDocs(query(collection(alice(), 'orders'), where('customerId', '==', 'alice'))));
+    await assertFails(getDocs(collection(alice(), 'orders')));
+  });
+
+  it('nobody writes orders from the client, not even super admin', async () => {
+    await assertFails(setDoc(doc(alice(), 'orders/new'), { customerId: 'alice', status: 'new_request' }));
+    await assertFails(updateDoc(doc(alice(), 'orders/o1'), { status: 'completed' }));
+    await assertFails(updateDoc(doc(staff('super_admin'), 'orders/o1'), { status: 'completed' }));
+  });
+
+  it('customer sees only customer-visible events', async () => {
+    await assertSucceeds(getDoc(doc(alice(), 'orders/o1/events/e1')));
+    await assertFails(getDoc(doc(alice(), 'orders/o1/events/e2')));
+    await assertSucceeds(
+      getDocs(
+        query(collection(alice(), 'orders/o1/events'), where('customerId', '==', 'alice'), where('visibleToCustomer', '==', true)),
+      ),
+    );
+    await assertFails(getDocs(collection(alice(), 'orders/o1/events')));
+  });
+
+  it('every staff role reads orders and internal events', async () => {
+    for (const role of ['super_admin', 'order_admin', 'japan_ops', 'cargo_admin', 'finance']) {
+      await assertSucceeds(getDoc(doc(staff(role), 'orders/o1')));
+      await assertSucceeds(getDoc(doc(staff(role), 'orders/o1/events/e2')));
+    }
+  });
+
+  it('an unknown role claim is treated as a customer', async () => {
+    await assertFails(getDoc(doc(staff('hacker'), 'orders/o1')));
+  });
+});
+
+describe('firestore: users', () => {
+  it('own profile readable, others not; no client writes', async () => {
+    await assertSucceeds(getDoc(doc(alice(), 'users/alice')));
+    await assertFails(getDoc(doc(alice(), 'users/bob')));
+    await assertFails(setDoc(doc(alice(), 'users/alice'), { role: 'super_admin' }));
+  });
+
+  it('customer data readable by order admin and finance, not japan ops', async () => {
+    await assertSucceeds(getDoc(doc(staff('order_admin'), 'users/bob')));
+    await assertSucceeds(getDoc(doc(staff('finance'), 'users/bob')));
+    await assertFails(getDoc(doc(staff('japan_ops'), 'users/bob')));
+  });
+});
+
+describe('firestore: settings, audit, counters', () => {
+  it('general settings are public; pricing and cargo are API-only', async () => {
+    await assertSucceeds(getDoc(doc(anon(), 'settings/general')));
+    await assertFails(getDoc(doc(alice(), 'settings/pricing')));
+    await assertFails(getDoc(doc(alice(), 'settings/cargo')));
+    await assertFails(getDoc(doc(staff('order_admin'), 'settings/cargo')));
+    await assertFails(setDoc(doc(staff('super_admin'), 'settings/pricing'), { value: {} }));
+  });
+
+  it('audit log readable by super admin only, never writable', async () => {
+    await assertSucceeds(getDoc(doc(staff('super_admin'), 'auditLogs/a1')));
+    await assertFails(getDoc(doc(staff('finance'), 'auditLogs/a1')));
+    await assertFails(setDoc(doc(staff('super_admin'), 'auditLogs/a2'), { action: 'fake' }));
+  });
+
+  it('counters are closed', async () => {
+    await assertFails(getDoc(doc(staff('super_admin'), 'counters/orders_2612')));
+  });
+});
+
+describe('storage', () => {
+  const img = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  const storage = (uid: string | null, role?: string) =>
+    uid ? env.authenticatedContext(uid, role ? { role } : {}).storage() : env.unauthenticatedContext().storage();
+
+  it('customer uploads images to their own request folder only', async () => {
+    await assertSucceeds(uploadBytes(ref(storage('alice'), 'requests/alice/p1.jpg'), img, { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(storage('alice'), 'requests/bob/p1.jpg'), img, { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(storage(null), 'requests/alice/p2.jpg'), img, { contentType: 'image/jpeg' }));
+  });
+
+  it('rejects non-images, oversized files and overwrites', async () => {
+    await assertFails(uploadBytes(ref(storage('alice'), 'requests/alice/x.html'), img, { contentType: 'text/html' }));
+    const big = new Uint8Array(5 * 1024 * 1024 + 1);
+    await assertFails(uploadBytes(ref(storage('alice'), 'requests/alice/big.jpg'), big, { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(storage('alice'), 'requests/alice/p1.jpg'), img, { contentType: 'image/jpeg' }));
+  });
+
+  it('owner and staff read request photos; other customers cannot', async () => {
+    await assertSucceeds(getBytes(ref(storage('alice'), 'requests/alice/p1.jpg')));
+    await assertSucceeds(getBytes(ref(storage('staff', 'order_admin'), 'requests/alice/p1.jpg')));
+    await assertFails(getBytes(ref(storage('bob'), 'requests/alice/p1.jpg')));
+  });
+
+  it('payment proofs accept PDF and are hidden from japan ops', async () => {
+    await assertSucceeds(uploadBytes(ref(storage('alice'), 'payments/alice/proof.pdf'), img, { contentType: 'application/pdf' }));
+    await assertSucceeds(getBytes(ref(storage('staff', 'finance'), 'payments/alice/proof.pdf')));
+    await assertFails(getBytes(ref(storage('staff', 'japan_ops'), 'payments/alice/proof.pdf')));
+  });
+});

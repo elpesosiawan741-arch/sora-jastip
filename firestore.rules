@@ -1,0 +1,61 @@
+rules_version = '2';
+
+// Sora Jastip Firestore rules.
+// Principle: clients READ only what they may see; ALL writes go through the API (Admin SDK bypasses rules).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function role() { return request.auth == null ? 'anonymous' : request.auth.token.get('role', 'customer'); }
+    function isStaff() { return role() in ['super_admin', 'order_admin', 'japan_ops', 'cargo_admin', 'finance']; }
+    function isSuperAdmin() { return role() == 'super_admin'; }
+    function canReadCustomers() { return role() in ['super_admin', 'order_admin', 'finance']; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || canReadCustomers();
+      allow write: if false;
+    }
+
+    match /orders/{orderId} {
+      allow read: if isStaff() || (signedIn() && resource.data.customerId == request.auth.uid);
+      allow write: if false;
+
+      match /items/{itemId} {
+        allow read: if isStaff() || (signedIn() && resource.data.customerId == request.auth.uid);
+        allow write: if false;
+      }
+
+      match /events/{eventId} {
+        allow read: if isStaff()
+          || (signedIn() && resource.data.customerId == request.auth.uid && resource.data.visibleToCustomer == true);
+        allow write: if false;
+      }
+    }
+
+    // General settings (business name, WhatsApp, payment methods) are public.
+    // Pricing and cargo settings contain internal values: API only.
+    match /settings/{kind} {
+      allow read: if kind == 'general';
+      allow write: if false;
+    }
+
+    match /settingsVersions/{id} {
+      allow read, write: if false;
+    }
+
+    match /auditLogs/{id} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    match /counters/{id} {
+      allow read, write: if false;
+    }
+
+    // Everything else is closed by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
