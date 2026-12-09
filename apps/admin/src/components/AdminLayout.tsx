@@ -48,10 +48,13 @@ export function AdminLayout() {
   return (
     <div className="min-h-screen lg:flex">
       <aside className="hidden w-60 flex-none border-r border-ink-100 bg-white lg:block">
-        <div className="flex h-16 items-center border-b border-ink-100 px-5 font-extrabold tracking-tight">
-          Sora <span className="ml-1 text-brand-700">Admin</span>
+        {/* the menu stays in view while long pages scroll */}
+        <div className="sticky top-0 flex max-h-screen flex-col">
+          <div className="flex h-16 flex-none items-center border-b border-ink-100 px-5 font-extrabold tracking-tight">
+            Sora <span className="ml-1 text-brand-700">Admin</span>
+          </div>
+          <div className="min-h-0 overflow-y-auto">{links}</div>
         </div>
-        {links}
       </aside>
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-ink-100 bg-white/95 px-4 backdrop-blur sm:px-6">
