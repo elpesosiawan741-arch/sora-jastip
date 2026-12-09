@@ -19,7 +19,7 @@ Urutan kerja dari nol sampai order pertama dari pelanggan umum. Centang satu per
 
 - [ ] Proyek Firebase, paket Blaze, region Firestore `asia-southeast2` (Jakarta).
 - [ ] Authentication Email/Password aktif. Di *Authorized domains*, tambahkan domain web dan admin.
-- [ ] Deploy rules dan indeks: `npx firebase deploy --only firestore:rules,firestore:indexes,storage`.
+- [ ] Deploy rules dan indeks: `npx firebase deploy --project prod --only firestore:rules,firestore:indexes,storage`.
 - [ ] VPS Hostinger berjalan dengan Docker; DNS `api.` mengarah ke VPS; HTTPS otomatis dari Caddy.
 - [ ] `deploy/api.env` diisi dengan nilai asli. API **menolak start** bila konfigurasi produksi belum aman
       (proyek demo, emulator masih terisi, CORS bukan https, dan sebagainya) dan menyebut apa yang kurang:

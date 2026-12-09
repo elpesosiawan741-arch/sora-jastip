@@ -32,7 +32,7 @@ curl https://api.<domain-anda>/api/v1/health
 ```bash
 git pull && docker compose -f deploy/docker-compose.yml up -d --build
 ```
-Jika ada perubahan rules/indeks, jalankan juga `npx firebase deploy --only firestore:rules,firestore:indexes,storage`
+Jika ada perubahan rules/indeks, jalankan juga `npx firebase deploy --project prod --only firestore:rules,firestore:indexes,storage`
 dari komputer Anda.
 
 ## 5. Opsional

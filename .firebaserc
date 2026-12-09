@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "demo-sora-jastip"
+    "default": "demo-sora-jastip",
+    "prod": "sora-jastip"
   }
 }

@@ -62,7 +62,7 @@ npm run build          # build semua app
    ```bash
    npx firebase login
    npx firebase use --add <project-id>
-   npx firebase deploy --only firestore:rules,firestore:indexes,storage
+   npx firebase deploy --project prod --only firestore:rules,firestore:indexes,storage
    ```
 2. **API di VPS** (panduan Hostinger: [deploy/HOSTINGER.md](deploy/HOSTINGER.md)): buat service account (Firebase console > Project settings > Service accounts), simpan di
    `deploy/secrets/service-account.json`, salin `deploy/api.env.example` ke `deploy/api.env`, lalu
