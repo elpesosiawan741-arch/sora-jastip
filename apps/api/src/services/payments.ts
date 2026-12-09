@@ -23,7 +23,13 @@ export async function submitPayment(actor: AuthUser, orderId: string, input: Pay
     const [orderSnap, qSnap] = await Promise.all([tx.get(orderRef), tx.get(qRef)]);
     if (!orderSnap.exists || orderSnap.data()!.customerId !== actor.uid) throw notFound('Order tidak ditemukan');
     const order = orderSnap.data()!;
-    if (order.status !== 'awaiting_payment') throw conflict('Order ini sedang tidak menunggu pembayaran');
+    const extra = input.purpose === 'extra_charge';
+    const charge = order.extraCharge as FirebaseFirestore.DocumentData | null | undefined;
+    if (extra) {
+      if (!charge || charge.status !== 'awaiting_payment') throw conflict('Tidak ada tagihan tambahan yang menunggu pembayaran');
+    } else if (order.status !== 'awaiting_payment') {
+      throw conflict('Order ini sedang tidak menunggu pembayaran');
+    }
     if (!qSnap.exists || order.currentQuotationId !== input.quotationId || qSnap.data()!.status !== 'accepted') {
       throw conflict('Penawaran tidak berlaku untuk pembayaran');
     }
@@ -33,6 +39,8 @@ export async function submitPayment(actor: AuthUser, orderId: string, input: Pay
 
     const now = FieldValue.serverTimestamp();
     tx.set(payRef, {
+      purpose: input.purpose,
+      extraChargeId: extra ? charge!.id : null,
       orderId,
       orderNo: order.orderNo,
       customerId: actor.uid,
@@ -41,7 +49,9 @@ export async function submitPayment(actor: AuthUser, orderId: string, input: Pay
       methodId: method.id,
       methodLabel: method.label,
       amountIdr: input.amountIdr,
-      expectedIdr: Math.max(0, (order.dueNowIdr as number) - ((order.paidIdr as number | undefined) ?? 0)),
+      expectedIdr: extra
+        ? Math.max(0, (charge!.amountIdr as number) - ((charge!.paidIdr as number) ?? 0))
+        : Math.max(0, (order.dueNowIdr as number) - ((order.paidIdr as number | undefined) ?? 0)),
       paidAt: Timestamp.fromDate(paidAt),
       proofPath: input.proofPath,
       senderName: input.senderName,
@@ -53,13 +63,17 @@ export async function submitPayment(actor: AuthUser, orderId: string, input: Pay
       reviewedAt: null,
       createdAt: now,
     });
-    tx.update(orderRef, { status: 'payment_verification' satisfies OrderStatus, statusUpdatedAt: now, updatedAt: now });
+    if (extra) {
+      tx.update(orderRef, { 'extraCharge.status': 'payment_verification', updatedAt: now });
+    } else {
+      tx.update(orderRef, { status: 'payment_verification' satisfies OrderStatus, statusUpdatedAt: now, updatedAt: now });
+    }
     tx.set(orderRef.collection('events').doc(), {
       customerId: actor.uid,
       type: 'payment_submitted',
-      from: 'awaiting_payment',
-      to: 'payment_verification',
-      note: 'Bukti pembayaran dikirim, menunggu verifikasi admin',
+      from: extra ? null : 'awaiting_payment',
+      to: extra ? null : 'payment_verification',
+      note: extra ? 'Bukti pembayaran tagihan tambahan dikirim, menunggu verifikasi' : 'Bukti pembayaran dikirim, menunggu verifikasi admin',
       visibleToCustomer: true,
       actorId: actor.uid,
       actorRole: actor.role,
@@ -80,8 +94,15 @@ async function loadForReview(tx: FirebaseFirestore.Transaction, paymentId: strin
   const orderSnap = await tx.get(orderRef);
   if (!orderSnap.exists) throw notFound('Order tidak ditemukan');
   const order = orderSnap.data()!;
-  if (order.status !== 'payment_verification') throw conflict('Order tidak dalam status Verifikasi Pembayaran');
-  return { payRef, payment, orderRef, order };
+  const extra = payment.purpose === 'extra_charge';
+  if (extra) {
+    if (order.extraCharge?.id !== payment.extraChargeId || order.extraCharge?.status !== 'payment_verification') {
+      throw conflict('Tagihan tambahan tidak dalam status verifikasi');
+    }
+  } else if (order.status !== 'payment_verification') {
+    throw conflict('Order tidak dalam status Verifikasi Pembayaran');
+  }
+  return { payRef, payment, orderRef, order, extra };
 }
 
 /**
@@ -90,8 +111,9 @@ async function loadForReview(tx: FirebaseFirestore.Transaction, paymentId: strin
  */
 export async function verifyPayment(actor: AuthUser, paymentId: string, receivedAmountIdr: number, note: string, ip?: string) {
   return db().runTransaction(async (tx) => {
-    const { payRef, payment, orderRef, order } = await loadForReview(tx, paymentId);
+    const { payRef, payment, orderRef, order, extra } = await loadForReview(tx, paymentId);
     const now = FieldValue.serverTimestamp();
+    if (extra) return verifyExtra(tx, actor, { payRef, payment, orderRef, order, paymentId, receivedAmountIdr, note, ip });
     const paidBefore = (order.paidIdr as number | undefined) ?? 0;
     const paidIdr = paidBefore + receivedAmountIdr;
     const dueNow = order.dueNowIdr as number;
@@ -101,6 +123,7 @@ export async function verifyPayment(actor: AuthUser, paymentId: string, received
     tx.update(payRef, { status: 'verified', receivedAmountIdr, reviewNote: note, reviewedBy: actor.uid, reviewedAt: now });
     tx.set(db().collection('ledger').doc(), {
       type: 'customer_payment',
+      purpose: 'order',
       account: 'customer_advance',
       direction: 'in',
       amountIdr: receivedAmountIdr,
@@ -153,17 +176,84 @@ export async function verifyPayment(actor: AuthUser, paymentId: string, received
   });
 }
 
+function verifyExtra(
+  tx: FirebaseFirestore.Transaction,
+  actor: AuthUser,
+  a: {
+    payRef: FirebaseFirestore.DocumentReference;
+    payment: FirebaseFirestore.DocumentData;
+    orderRef: FirebaseFirestore.DocumentReference;
+    order: FirebaseFirestore.DocumentData;
+    paymentId: string;
+    receivedAmountIdr: number;
+    note: string;
+    ip?: string;
+  },
+) {
+  const now = FieldValue.serverTimestamp();
+  const charge = a.order.extraCharge as FirebaseFirestore.DocumentData;
+  const paid = ((charge.paidIdr as number) ?? 0) + a.receivedAmountIdr;
+  const covered = paid >= (charge.amountIdr as number);
+  tx.update(a.payRef, { status: 'verified', receivedAmountIdr: a.receivedAmountIdr, reviewNote: a.note, reviewedBy: actor.uid, reviewedAt: now });
+  tx.set(db().collection('ledger').doc(), {
+    type: 'customer_payment',
+    purpose: 'extra_charge',
+    account: 'customer_advance',
+    direction: 'in',
+    amountIdr: a.receivedAmountIdr,
+    orderId: a.payment.orderId,
+    orderNo: a.payment.orderNo,
+    customerId: a.payment.customerId,
+    paymentId: a.paymentId,
+    extraChargeId: charge.id,
+    quotationId: a.payment.quotationId,
+    methodId: a.payment.methodId,
+    note: a.note,
+    createdAt: now,
+    createdBy: actor.uid,
+  });
+  tx.update(a.orderRef, {
+    'extraCharge.paidIdr': paid,
+    'extraCharge.status': covered ? 'paid' : 'awaiting_payment',
+    overpaidIdr: FieldValue.increment(Math.max(0, paid - (charge.amountIdr as number))),
+    updatedAt: now,
+  });
+  const remaining = (charge.amountIdr as number) - paid;
+  tx.set(a.orderRef.collection('events').doc(), {
+    customerId: a.order.customerId,
+    type: 'payment_verified',
+    from: null,
+    to: null,
+    note: covered
+      ? 'Pembayaran tagihan tambahan kargo terverifikasi'
+      : `Pembayaran tagihan tambahan Rp${a.receivedAmountIdr.toLocaleString('id-ID')} diterima. Sisa Rp${remaining.toLocaleString('id-ID')}`,
+    visibleToCustomer: true,
+    actorId: actor.uid,
+    actorRole: actor.role,
+    actorName: actor.email,
+    createdAt: now,
+  });
+  writeAudit(
+    tx,
+    actor,
+    { action: 'payment.verify', targetType: 'payment', targetId: a.paymentId, after: { status: 'verified', receivedAmountIdr: a.receivedAmountIdr, purpose: 'extra_charge' } },
+    a.ip,
+  );
+  return { id: a.paymentId, orderStatus: a.order.status as OrderStatus, paidIdr: paid, remainingIdr: Math.max(0, remaining) };
+}
+
 export async function rejectPayment(actor: AuthUser, paymentId: string, reason: string, ip?: string) {
   return db().runTransaction(async (tx) => {
-    const { payRef, orderRef, order } = await loadForReview(tx, paymentId);
+    const { payRef, orderRef, order, extra } = await loadForReview(tx, paymentId);
     const now = FieldValue.serverTimestamp();
     tx.update(payRef, { status: 'rejected', reviewNote: reason, reviewedBy: actor.uid, reviewedAt: now });
-    tx.update(orderRef, { status: 'awaiting_payment', statusUpdatedAt: now, updatedAt: now });
+    if (extra) tx.update(orderRef, { 'extraCharge.status': 'awaiting_payment', updatedAt: now });
+    else tx.update(orderRef, { status: 'awaiting_payment', statusUpdatedAt: now, updatedAt: now });
     tx.set(orderRef.collection('events').doc(), {
       customerId: order.customerId,
       type: 'payment_rejected',
-      from: 'payment_verification',
-      to: 'awaiting_payment',
+      from: extra ? null : 'payment_verification',
+      to: extra ? null : 'awaiting_payment',
       note: `Pembayaran belum bisa diverifikasi: ${reason}`,
       visibleToCustomer: true,
       actorId: actor.uid,
@@ -172,7 +262,7 @@ export async function rejectPayment(actor: AuthUser, paymentId: string, reason: 
       createdAt: now,
     });
     writeAudit(tx, actor, { action: 'payment.reject', targetType: 'payment', targetId: paymentId, after: { status: 'rejected' }, meta: { reason } }, ip);
-    return { id: paymentId, orderStatus: 'awaiting_payment' as OrderStatus };
+    return { id: paymentId, orderStatus: (extra ? order.status : 'awaiting_payment') as OrderStatus };
   });
 }
 

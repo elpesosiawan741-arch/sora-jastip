@@ -45,7 +45,11 @@ export interface CargoSettings {
   roundingStepKg: number;
   minChargeableKg: number;
   varianceTolerancePercent: number;
+  /** When the weighed cargo charge is lower than quoted beyond tolerance: keep the quote, or credit the difference. */
+  underchargePolicy?: UnderchargePolicy;
 }
+
+export type UnderchargePolicy = 'keep_quote' | 'credit_difference';
 
 export function quotationRate(s: Pick<PricingSettings, 'referenceRate' | 'rateBuffer'>): number {
   return s.referenceRate + s.rateBuffer;
@@ -188,6 +192,29 @@ export function cargoVariance(
     outcome = differencePercent <= c.varianceTolerancePercent ? 'absorbed' : 'needs_customer_approval';
   }
   return { outcome, differenceIdr, differencePercent: round3(differencePercent) };
+}
+
+export type CargoSettlementOutcome = 'within_tolerance' | 'extra_charge' | 'credit';
+
+/**
+ * Decides what happens after the order is weighed (decision #2, basis: customer cargo charge).
+ * Within ±tolerance: nothing. Higher beyond tolerance: customer approves and pays the full difference.
+ * Lower beyond tolerance: difference is credited to the customer, unless the policy keeps the quote.
+ */
+export function cargoSettlement(
+  quotedIdr: number,
+  actualIdr: number,
+  c: Pick<CargoSettings, 'varianceTolerancePercent' | 'underchargePolicy'>,
+): { outcome: CargoSettlementOutcome; differenceIdr: number; differencePercent: number; amountIdr: number } {
+  const differenceIdr = actualIdr - quotedIdr;
+  const differencePercent = quotedIdr > 0 ? round3((differenceIdr / quotedIdr) * 100) : actualIdr > 0 ? 100 : 0;
+  const beyond = quotedIdr > 0 ? Math.abs(differenceIdr) > (quotedIdr * c.varianceTolerancePercent) / 100 : differenceIdr !== 0;
+  if (!beyond || differenceIdr === 0) return { outcome: 'within_tolerance', differenceIdr, differencePercent, amountIdr: 0 };
+  if (differenceIdr > 0) return { outcome: 'extra_charge', differenceIdr, differencePercent, amountIdr: differenceIdr };
+  if ((c.underchargePolicy ?? 'credit_difference') === 'keep_quote') {
+    return { outcome: 'within_tolerance', differenceIdr, differencePercent, amountIdr: 0 };
+  }
+  return { outcome: 'credit', differenceIdr, differencePercent, amountIdr: -differenceIdr };
 }
 
 function round3(n: number): number {

@@ -41,6 +41,10 @@ beforeAll(async () => {
     await setDoc(doc(db, 'payments/p1'), { customerId: 'alice', orderId: 'o1', status: 'submitted', createdAt: 1 });
     await setDoc(doc(db, 'ledger/l1'), { orderId: 'o1', amountIdr: 1 });
     await setDoc(doc(db, 'aiEstimates/a1'), { orderId: 'o1' });
+    await setDoc(doc(db, 'purchases/pu1'), { orderId: 'o1', costIdr: 1 });
+    await setDoc(doc(db, 'warehouseReceipts/w1'), { orderId: 'o1' });
+    await setDoc(doc(db, 'shipments/s1'), { code: 'SB-2612-01' });
+    await setDoc(doc(db, 'shipmentCosts/c1'), { shipmentId: 's1', amountIdr: 1 });
   });
 });
 
@@ -196,5 +200,45 @@ describe('firestore: quotations, payments, ledger', () => {
     await assertFails(getDoc(doc(alice(), 'ledger/l1')));
     await assertFails(setDoc(doc(staff('finance'), 'ledger/l2'), { amountIdr: 1 }));
     await assertFails(updateDoc(doc(staff('super_admin'), 'ledger/l1'), { amountIdr: 2 }));
+  });
+});
+
+describe('firestore: phase 3 operations', () => {
+  it('purchases: super admin, japan ops, finance only', async () => {
+    for (const r of ['super_admin', 'japan_ops', 'finance']) await assertSucceeds(getDoc(doc(staff(r), 'purchases/pu1')));
+    for (const ctx of [staff('order_admin'), staff('cargo_admin'), alice()]) await assertFails(getDoc(doc(ctx, 'purchases/pu1')));
+  });
+  it('shipment costs: super admin, cargo admin, finance only', async () => {
+    for (const r of ['super_admin', 'cargo_admin', 'finance']) await assertSucceeds(getDoc(doc(staff(r), 'shipmentCosts/c1')));
+    for (const ctx of [staff('order_admin'), staff('japan_ops'), alice()]) await assertFails(getDoc(doc(ctx, 'shipmentCosts/c1')));
+  });
+  it('shipments and warehouse receipts: staff only; nobody writes', async () => {
+    await assertSucceeds(getDoc(doc(staff('japan_ops'), 'shipments/s1')));
+    await assertSucceeds(getDoc(doc(staff('order_admin'), 'warehouseReceipts/w1')));
+    await assertFails(getDoc(doc(alice(), 'shipments/s1')));
+    await assertFails(getDoc(doc(alice(), 'warehouseReceipts/w1')));
+    await assertFails(setDoc(doc(staff('cargo_admin'), 'shipments/s2'), { code: 'x' }));
+  });
+});
+
+describe('storage: warehouse photos', () => {
+  const img = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  const st = (uid: string, role?: string) => env.authenticatedContext(uid, role ? { role } : {}).storage();
+  it('warehouse staff upload; customers and finance cannot', async () => {
+    await assertSucceeds(uploadBytes(ref(st('s', 'japan_ops'), 'warehouse/o1/a.jpg'), img, { contentType: 'image/jpeg' }));
+    await assertSucceeds(uploadBytes(ref(st('s', 'cargo_admin'), 'warehouse-internal/o1/b.jpg'), img, { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(st('alice'), 'warehouse/o1/c.jpg'), img, { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(st('s', 'finance'), 'warehouse/o1/d.jpg'), img, { contentType: 'image/jpeg' }));
+  });
+  it('the order owner sees visible photos but not internal ones; other customers see nothing', async () => {
+    await assertSucceeds(getBytes(ref(st('alice'), 'warehouse/o1/a.jpg')));
+    await assertFails(getBytes(ref(st('bob'), 'warehouse/o1/a.jpg')));
+    await assertFails(getBytes(ref(st('alice'), 'warehouse-internal/o1/b.jpg')));
+    await assertSucceeds(getBytes(ref(st('s', 'order_admin'), 'warehouse-internal/o1/b.jpg')));
+  });
+  it('purchase receipts: japan ops uploads, order admin cannot read', async () => {
+    await assertSucceeds(uploadBytes(ref(st('s', 'japan_ops'), 'receipts/o1/r.pdf'), img, { contentType: 'application/pdf' }));
+    await assertSucceeds(getBytes(ref(st('s', 'finance'), 'receipts/o1/r.pdf')));
+    await assertFails(getBytes(ref(st('s', 'order_admin'), 'receipts/o1/r.pdf')));
   });
 });

@@ -13,6 +13,7 @@ import { badRequest, conflict, forbidden, notFound } from '../http';
 import type { AuthUser } from '../middleware/auth';
 import { writeAudit } from './audit';
 import { cancelOpenQuotation } from './quotations';
+import { checkManualOperationalMove } from './operations';
 
 type CreateOrder = z.output<typeof createOrderSchema>;
 
@@ -150,6 +151,7 @@ export async function changeOrderStatus(
         throw conflict('Order ini sudah menerima pembayaran. Proses refund lewat Super Admin, jangan langsung dibatalkan.');
       }
     }
+    if (!opts.asCustomer) await checkManualOperationalMove(tx, orderId, order, to);
     const leavesQuote = from === 'quotation_sent' || from === 'awaiting_payment';
     const cancelQuote = leavesQuote ? await cancelOpenQuotation(tx, order) : () => undefined;
 

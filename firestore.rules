@@ -57,6 +57,27 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Phase 3. Purchase prices and actual cargo costs are internal.
+    match /purchases/{id} {
+      allow read: if role() in ['super_admin', 'japan_ops', 'finance'];
+      allow write: if false;
+    }
+
+    match /warehouseReceipts/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /shipments/{id} {
+      allow read: if isStaff();
+      allow write: if false;
+    }
+
+    match /shipmentCosts/{id} {
+      allow read: if role() in ['super_admin', 'cargo_admin', 'finance'];
+      allow write: if false;
+    }
+
     match /aiEstimates/{id} {
       allow read, write: if false;
     }

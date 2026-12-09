@@ -25,14 +25,25 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
-    // Warehouse photos and purchase receipts (Phase 3) are uploaded by staff.
+    // Warehouse photos (Phase 3), uploaded by warehouse staff. warehouse/ is shown to the order's customer
+    // (decision #5, recommended); warehouse-internal/ stays with staff.
+    function isWarehouseStaff() { return role() in ['super_admin', 'japan_ops', 'cargo_admin']; }
     match /warehouse/{orderId}/{fileName} {
-      allow read: if isStaff();
-      allow create: if resource == null && isStaff() && isImage() && under(10);
+      allow read: if isStaff()
+        || (request.auth != null
+            && firestore.get(/databases/(default)/documents/orders/$(orderId)).data.customerId == request.auth.uid);
+      allow create: if resource == null && isWarehouseStaff() && isImage() && under(10);
       allow update, delete: if false;
     }
 
-    match /receipts/{purchaseId}/{fileName} {
+    match /warehouse-internal/{orderId}/{fileName} {
+      allow read: if isStaff();
+      allow create: if resource == null && isWarehouseStaff() && isImage() && under(10);
+      allow update, delete: if false;
+    }
+
+    // Purchase receipts, per order.
+    match /receipts/{orderId}/{fileName} {
       allow read: if role() in ['super_admin', 'japan_ops', 'finance'];
       allow create: if resource == null && role() in ['super_admin', 'japan_ops'] && isImageOrPdf() && under(10);
       allow update, delete: if false;

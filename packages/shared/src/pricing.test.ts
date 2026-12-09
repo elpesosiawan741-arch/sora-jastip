@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cargoVariance,
+  cargoSettlement,
   chargeableWeight,
   cargoCustomerCharge,
   cargoInternalCost,
@@ -174,5 +175,23 @@ describe('validatePricingSettings', () => {
     expect(
       validatePricingSettings({ ...pricing, tiers: [{ minIdr: 0, markupPercent: 5 }, { minIdr: 0, markupPercent: 6 }] }),
     ).not.toEqual([]);
+  });
+});
+
+describe('cargoSettlement', () => {
+  const c = { varianceTolerancePercent: 5 } as const;
+  it('ignores differences within tolerance either way', () => {
+    expect(cargoSettlement(1_000_000, 1_050_000, c).outcome).toBe('within_tolerance');
+    expect(cargoSettlement(1_000_000, 950_000, c).outcome).toBe('within_tolerance');
+  });
+  it('charges the full difference above tolerance', () => {
+    expect(cargoSettlement(1_000_000, 1_180_000, c)).toMatchObject({ outcome: 'extra_charge', amountIdr: 180_000 });
+  });
+  it('credits the difference below tolerance unless the policy keeps the quote', () => {
+    expect(cargoSettlement(1_180_000, 885_000, c)).toMatchObject({ outcome: 'credit', amountIdr: 295_000 });
+    expect(cargoSettlement(1_180_000, 885_000, { ...c, underchargePolicy: 'keep_quote' }).outcome).toBe('within_tolerance');
+  });
+  it('charges everything when nothing was quoted for cargo', () => {
+    expect(cargoSettlement(0, 295_000, c)).toMatchObject({ outcome: 'extra_charge', amountIdr: 295_000 });
   });
 });

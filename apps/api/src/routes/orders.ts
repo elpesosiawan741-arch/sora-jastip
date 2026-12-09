@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
-import { createOrderSchema, paymentSubmitSchema, quotationRejectSchema } from '@sora/shared';
+import { createOrderSchema, extraChargeDecisionSchema, paymentSubmitSchema, quotationRejectSchema } from '@sora/shared';
 import { z } from 'zod';
 import { parse } from '../http';
 import { requireUser } from '../middleware/auth';
 import { changeOrderStatus, createOrder } from '../services/orders';
 import { decideQuotation } from '../services/quotations';
 import { submitPayment } from '../services/payments';
+import { decideExtraCharge } from '../services/operations';
 import { env } from '../env';
 
 export const ordersRouter = Router();
@@ -61,4 +62,15 @@ ordersRouter.post('/:id/payments', paymentLimiter, async (req, res) => {
   const user = requireUser(req);
   const input = parse(paymentSubmitSchema, req.body);
   res.status(201).json(await submitPayment(user, req.params.id as string, input));
+});
+
+ordersRouter.post('/:id/extra-charge/accept', async (req, res) => {
+  const user = requireUser(req);
+  res.json(await decideExtraCharge(user, req.params.id as string, 'accept', ''));
+});
+
+ordersRouter.post('/:id/extra-charge/reject', async (req, res) => {
+  const user = requireUser(req);
+  const { reason } = parse(extraChargeDecisionSchema, req.body ?? {});
+  res.json(await decideExtraCharge(user, req.params.id as string, 'reject', reason));
 });

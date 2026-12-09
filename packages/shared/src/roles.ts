@@ -42,6 +42,16 @@ export const PERMISSIONS = {
   'payments.read': ['order_admin', 'finance'],
   'payments.verify': ['finance'],
   'ledger.read': ['finance'],
+  /** Buy in Japan; purchase cost is internal. */
+  'purchases.write': ['japan_ops'],
+  'purchases.read': ['japan_ops', 'finance'],
+  'warehouse.write': ['japan_ops', 'cargo_admin'],
+  /** Record the customer's choice for an item with an issue. */
+  'issues.resolve': ['order_admin'],
+  'shipments.write': ['cargo_admin'],
+  'shipments.costs': ['cargo_admin', 'finance'],
+  /** Waive a cargo extra charge. */
+  'charges.waive': [],
   'settings.edit': [],
   'users.manage': [],
   'audit.read': [],

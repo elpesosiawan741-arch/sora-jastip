@@ -16,6 +16,8 @@ import { adminAuditRouter } from './routes/admin/audit';
 import { adminQuotationsRouter } from './routes/admin/quotations';
 import { adminPaymentsRouter } from './routes/admin/payments';
 import { adminAiRouter } from './routes/admin/ai';
+import { adminOperationsRouter } from './routes/admin/operations';
+import { adminShipmentsRouter } from './routes/admin/shipments';
 
 export function createApp() {
   const app = express();
@@ -51,6 +53,8 @@ export function createApp() {
   admin.use(authenticate, requireStaff);
   admin.use('/orders/:orderId/quotations', adminQuotationsRouter);
   admin.use('/orders', adminOrdersRouter);
+  admin.use('/orders', adminOperationsRouter);
+  admin.use('/shipments', adminShipmentsRouter);
   admin.use('/payments', adminPaymentsRouter);
   admin.use('/ai', adminAiRouter);
   admin.use('/customers', adminCustomersRouter);

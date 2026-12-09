@@ -41,6 +41,42 @@ export interface OrderDoc {
   paidIdr?: number;
   overpaidIdr?: number;
   quotationExpiresAt?: IsoDate;
+  /** Phase 3 */
+  cargoActual?: CargoActual;
+  extraCharge?: ExtraCharge | null;
+  /** Owed back to the customer (out of stock, issue refund, lower cargo). Paid out in Phase 4. */
+  creditIdr?: number;
+  shipmentId?: string | null;
+  shipmentCode?: string | null;
+  courier?: { courier: string; trackingNo: string; at: IsoDate } | null;
+}
+
+export interface CargoActual {
+  weightKg: number;
+  dimensions: Dimensions | null;
+  volumetricKg: number;
+  chargeableKg: number;
+  amountIdr: number;
+  quotedIdr: number;
+  differenceIdr: number;
+  differencePercent: number;
+  outcome: 'within_tolerance' | 'extra_charge' | 'credit';
+  photoPaths: string[];
+  weighedAt: IsoDate;
+}
+
+export type ExtraChargeStatus = 'pending_approval' | 'awaiting_payment' | 'payment_verification' | 'paid' | 'rejected' | 'waived';
+
+export interface ExtraCharge {
+  id: string;
+  kind: 'cargo_difference';
+  amountIdr: number;
+  paidIdr: number;
+  status: ExtraChargeStatus;
+  reason: string;
+  createdAt: IsoDate;
+  decidedAt: IsoDate | null;
+  note: string;
 }
 
 export interface OrderItemDoc {
@@ -58,6 +94,15 @@ export interface OrderItemDoc {
   category: string;
   marketplace: string;
   productStatus: ProductStatus;
+  /** Phase 3 (customer-readable; purchase cost lives in purchases/) */
+  purchaseId?: string | null;
+  purchasedAt?: IsoDate | null;
+  receivedAt?: IsoDate | null;
+  /** Photos visible to the customer (warehouse/…); internal ones are kept on warehouseReceipts. */
+  photoPaths?: string[];
+  inspection?: { result: 'ok' | 'issue'; note: string; at: IsoDate } | null;
+  issueResolution?: { decision: 'ship_as_is' | 'return_to_store' | 'refund'; note: string; at: IsoDate } | null;
+  cancelReason?: string;
   /** Denormalised for security rules. Items are customer-readable: never store internal costs here. */
   customerId: string;
   createdAt: IsoDate;

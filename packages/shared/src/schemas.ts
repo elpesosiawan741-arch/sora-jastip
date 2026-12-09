@@ -172,6 +172,7 @@ export const cargoSettingsSchema = z.object({
   roundingStepKg: z.coerce.number().positive().max(10),
   minChargeableKg: z.coerce.number().min(0).max(1000),
   varianceTolerancePercent: z.coerce.number().min(0).max(100),
+  underchargePolicy: z.enum(['keep_quote', 'credit_difference']).default('credit_difference'),
 });
 
 export const PAYMENT_POLICIES = ['full_upfront', 'two_stage'] as const;
@@ -253,6 +254,8 @@ export const quotationRejectSchema = z.object({
 export const paymentProofPathPattern = /^payments\/[A-Za-z0-9]{6,128}\/[A-Za-z0-9._-]{1,128}$/;
 
 export const paymentSubmitSchema = z.object({
+  /** order = the quotation payment; extra_charge = cargo difference after weighing. */
+  purpose: z.enum(['order', 'extra_charge']).default('order'),
   quotationId: z.string().min(1).max(64),
   methodId: z.string().min(1).max(40),
   amountIdr: z.coerce.number().int().positive().max(10_000_000_000),
@@ -273,4 +276,97 @@ export const paymentRejectSchema = z.object({
 
 export const aiEstimateRequestSchema = z.object({
   orderId: z.string().min(1).max(64),
+});
+
+// ---------- Phase 3: operations ----------
+
+const jpy = z.coerce.number().int().min(0).max(100_000_000);
+const isoDate = z.string().max(40).refine((v) => !Number.isNaN(Date.parse(v)), 'Tanggal tidak valid');
+export const warehousePhotoPathPattern = /^warehouse(-internal)?\/[A-Za-z0-9]{6,128}\/[A-Za-z0-9._-]{1,128}$/;
+export const receiptPathPattern = /^receipts\/[A-Za-z0-9]{6,128}\/[A-Za-z0-9._-]{1,128}$/;
+
+export const purchaseInputSchema = z.object({
+  purchasedAt: isoDate,
+  unitPriceJpy: jpy,
+  quantity: z.coerce.number().int().min(1).max(99),
+  domesticShippingJpy: jpy.default(0),
+  taxJpy: jpy.default(0),
+  /** IDR per JPY actually paid (card/wise rate). */
+  rate: z.coerce.number().positive().max(10_000),
+  store: optionalText(100),
+  jpTrackingNo: optionalText(100),
+  receiptPath: z.string().regex(receiptPathPattern).or(z.literal('')).default(''),
+  note: optionalText(500),
+});
+
+export const outOfStockSchema = z.object({ note: optionalText(500) });
+
+export const receiveItemSchema = z.object({
+  photoPaths: z.array(z.string().regex(warehousePhotoPathPattern)).max(6).default([]),
+  note: optionalText(500),
+});
+
+export const inspectItemSchema = z.object({
+  result: z.enum(['ok', 'issue']),
+  note: optionalText(1000),
+  photoPaths: z.array(z.string().regex(warehousePhotoPathPattern)).max(6).default([]),
+}).refine((v) => v.result === 'ok' || v.note.length >= 3, { message: 'Jelaskan masalahnya', path: ['note'] });
+
+export const ISSUE_DECISIONS = ['ship_as_is', 'return_to_store', 'refund'] as const;
+export type IssueDecision = (typeof ISSUE_DECISIONS)[number];
+export const ISSUE_DECISION_LABELS: Record<IssueDecision, string> = {
+  ship_as_is: 'Kirim apa adanya',
+  return_to_store: 'Retur ke toko',
+  refund: 'Refund',
+};
+export const issueResolutionSchema = z.object({
+  decision: z.enum(ISSUE_DECISIONS),
+  note: optionalText(500),
+});
+
+export const weighOrderSchema = z.object({
+  weightKg: z.coerce.number().positive().max(500),
+  dimensions: z
+    .object({
+      lengthCm: z.coerce.number().positive().max(500),
+      widthCm: z.coerce.number().positive().max(500),
+      heightCm: z.coerce.number().positive().max(500),
+    })
+    .nullable()
+    .default(null),
+  photoPaths: z.array(z.string().regex(warehousePhotoPathPattern)).max(6).default([]),
+  note: optionalText(500),
+});
+
+export const extraChargeDecisionSchema = z.object({ reason: optionalText(500) });
+export const extraChargeWaiveSchema = z.object({ reason: text(500).pipe(z.string().min(5, 'Alasan wajib diisi')) });
+
+export const SHIPMENT_STATUSES = ['preparing', 'departed', 'arrived_id', 'customs_cleared'] as const;
+export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
+export const SHIPMENT_STATUS_LABELS: Record<ShipmentStatus, string> = {
+  preparing: 'Disiapkan',
+  departed: 'Berangkat',
+  arrived_id: 'Tiba di Indonesia',
+  customs_cleared: 'Selesai bea cukai',
+};
+
+export const shipmentCreateSchema = z.object({
+  partnerRef: optionalText(100),
+  note: optionalText(500),
+});
+export const shipmentOrderSchema = z.object({ orderId: z.string().min(1).max(64) });
+export const shipmentStatusSchema = z.object({
+  to: z.enum(['departed', 'arrived_id', 'customs_cleared']),
+  note: optionalText(500),
+});
+export const shipmentCostSchema = z.object({
+  amountIdr: z.coerce.number().int().positive().max(10_000_000_000),
+  kind: z.enum(['cargo', 'customs', 'other']).default('cargo'),
+  invoiceRef: optionalText(100),
+  note: optionalText(500),
+});
+export const courierSchema = z.object({
+  courier: text(60).pipe(z.string().min(2, 'Isi nama kurir')),
+  trackingNo: optionalText(100),
+  note: optionalText(500),
 });
