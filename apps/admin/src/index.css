@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "../../../packages/client/src/theme.css";
+@source "../../../packages/client/src";
+
+html { scroll-behavior: smooth; }
