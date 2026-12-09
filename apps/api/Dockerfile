@@ -16,9 +16,10 @@ RUN npm run build -w @sora/api
 FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
-COPY --from=build /app/apps/api/package.json ./
-RUN npm install --omit=dev --no-package-lock --ignore-scripts \
-      $(node -e "const d=require('./package.json').dependencies;delete d['@sora/shared'];console.log(Object.entries(d).map(([k,v])=>k+'@'+v).join(' '))") \
+# Runtime dependencies only: @sora/shared is bundled into dist by tsup, so it is left out here.
+COPY --from=build /app/apps/api/package.json /tmp/api-package.json
+RUN node -e "const p=require('/tmp/api-package.json');delete p.dependencies['@sora/shared'];require('fs').writeFileSync('package.json',JSON.stringify({name:'sora-api',private:true,type:'module',dependencies:p.dependencies},null,2))" \
+ && npm install --omit=dev --no-package-lock --ignore-scripts \
  && npm cache clean --force
 COPY --from=build /app/apps/api/dist ./dist
 USER node
