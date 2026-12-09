@@ -110,7 +110,7 @@ Sama seperti sebelumnya, ditambah dua hal:
   sekarang, saldo pengembalian hanya dicatat di order (`creditIdr`).
 - Keputusan 6, 7, 13 dan foto gudang sudah disetujui (lihat `docs/DECISIONS.md`). Seed sekarang memakai berat
   minimum 1 kg; untuk database yang sudah berjalan, ubah di Setting Kargo. Aturan lebih berat di luar toleransi
-  (tagih penuh selisih) masih menunggu konfirmasi.
+  (tagih penuh selisih) juga sudah dikonfirmasi.
 - Edit status produk manual dari form "Edit produk" (fitur Fase 1) masih ada. Form itu bisa melewati pencatatan
   pembelian. Saran saya: dihapus di Fase 4 setelah tim terbiasa dengan tombol aksi.
 - Asuransi (#16) ditunda sampai ada info dari mitra kargo.

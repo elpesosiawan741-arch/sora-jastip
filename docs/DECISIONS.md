@@ -14,12 +14,12 @@ Keputusan 6 sampai 18 masih terbuka; lihat dokumen rencana MVP.
 | 13 | Barang bermasalah saat inspeksi | Admin kirim foto lewat WhatsApp, pelanggan pilih kirim apa adanya / retur ke toko / refund, admin mencatat di order | 2026-12-09 |
 | 7 | Ongkir kurir lokal Indonesia | Dibayar langsung oleh pelanggan atau COD; tidak ditagih lewat sistem, hanya kurir dan resi yang dicatat | 2026-12-09 |
 | F | Foto gudang | Ditampilkan ke pelanggan, kecuali ditandai internal oleh admin | 2026-12-09 |
+| T | Berat aktual lebih berat di luar toleransi 5% (dasar: ongkir kargo pelanggan) | Pelanggan menyetujui lalu membayar seluruh selisih sebelum paket dikirim. Lebih ringan: tetap sesuai penawaran (keputusan 1) | 2026-12-09 |
 
 ## Masih terbuka
 
 | No | Keputusan | Usulan yang sedang dipakai |
 | --- | --- | --- |
-| T | Berat aktual lebih berat di luar toleransi 5% | Pelanggan setujui lalu bayar seluruh selisih sebelum dikirim. (Lebih ringan: tetap sesuai penawaran, sesuai keputusan 1.) |
 | 12 | Stok habis / refund | Produk itu dibatalkan dan harganya dicatat sebagai saldo pengembalian (pembayaran refund di Fase 4) |
 | 16 | Asuransi | Ditunda sampai ada info dari mitra kargo |
 
