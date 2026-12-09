@@ -72,6 +72,7 @@ npm run build          # build semua app
    Isi environment variables dari `.env.example` masing-masing (`VITE_USE_EMULATORS=false`,
    `VITE_API_URL=https://api.<domain>/api/v1`). Vercel mengenali npm workspaces dan memasang dependensi dari root repo.
 4. **Backup**: ikuti [deploy/backup.md](deploy/backup.md) dan uji restore sebelum launch.
+5. **Checklist lengkap** sampai order pertama: [docs/LAUNCH-CHECKLIST.md](docs/LAUNCH-CHECKLIST.md).
 
 ## Aturan penting
 

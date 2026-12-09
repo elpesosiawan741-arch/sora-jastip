@@ -14,7 +14,7 @@
 | T | Berat aktual lebih berat di luar toleransi 5% (dasar: ongkir kargo pelanggan) | Pelanggan menyetujui lalu membayar seluruh selisih sebelum paket dikirim. Lebih ringan: tetap sesuai penawaran (keputusan 1) | 2026-12-09 |
 | 12 | Stok habis / refund | Produk itu dibatalkan dan harganya dicatat sebagai saldo pengembalian. Refund ditransfer manual oleh Finance dalam Rupiah sebesar dana yang tercatat, tanpa potongan, dengan bukti transfer; refund sebagian boleh | 2026-12-09 |
 | 14 | Pengakuan pendapatan | Saat order *Diterima Pelanggan*. Sebelum itu dana pelanggan dicatat sebagai titipan | 2026-12-09 |
-| 15 | Kategori pengeluaran operasional | Iklan, gaji & komisi, sewa gudang Jepang, software, packing, biaya bank, lainnya; Super Admin bisa menambah | 2026-12-09 |
+| K | Kategori pengeluaran operasional | Iklan, gaji & komisi, sewa gudang Jepang, software, packing, biaya bank, lainnya; Super Admin bisa menambah | 2026-12-09 |
 
 ## Masih terbuka
 
@@ -22,4 +22,4 @@
 | --- | --- | --- |
 | 16 | Asuransi | Ditunda sampai ada info dari mitra kargo |
 
-Keputusan lain (8–11, 17, 18): lihat dokumen rencana MVP.
+Keputusan lain (8–11, 15 barang terlarang, 17, 18): lihat dokumen rencana MVP.

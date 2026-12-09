@@ -16,6 +16,7 @@ const nav: { to: string; label: string; permission?: Permission; end?: boolean }
   { to: '/settings/pricing', label: 'Setting Harga', permission: 'pricing.read' },
   { to: '/settings/cargo', label: 'Setting Kargo' },
   { to: '/settings/general', label: 'Setting Umum', permission: 'settings.edit' },
+  { to: '/settings/legal', label: 'Halaman Kebijakan', permission: 'settings.edit' },
   { to: '/users', label: 'Pengguna & Peran', permission: 'users.manage' },
   { to: '/audit', label: 'Audit Log', permission: 'audit.read' },
 ];

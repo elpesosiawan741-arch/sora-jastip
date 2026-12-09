@@ -19,6 +19,7 @@ import { ShipmentsPage } from './pages/Shipments';
 import { ReportsPage } from './pages/Reports';
 import { ExpensesPage } from './pages/Expenses';
 import { LedgerPage } from './pages/Ledger';
+import { LegalSettingsPage } from './pages/LegalSettings';
 
 function RequireStaff({ children }: { children: ReactNode }) {
   const { user, role, loading } = useAuth();
@@ -59,6 +60,7 @@ export function App() {
         <Route path="settings/pricing" element={<Gate permission="pricing.read"><PricingSettingsPage /></Gate>} />
         <Route path="settings/cargo" element={<CargoSettingsPage />} />
         <Route path="settings/general" element={<Gate permission="settings.edit"><GeneralSettingsPage /></Gate>} />
+        <Route path="settings/legal" element={<Gate permission="settings.edit"><LegalSettingsPage /></Gate>} />
         <Route path="users" element={<Gate permission="users.manage"><UsersPage /></Gate>} />
         <Route path="audit" element={<Gate permission="audit.read"><AuditPage /></Gate>} />
         <Route path="*" element={<Navigate to="/" replace />} />

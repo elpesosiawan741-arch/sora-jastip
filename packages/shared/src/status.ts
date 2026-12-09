@@ -132,3 +132,15 @@ export const PRODUCT_STATUS_LABELS: Record<ProductStatus, string> = {
 
 export const CUSTOMER_STATUSES = ['active', 'suspended'] as const;
 export type CustomerStatus = (typeof CUSTOMER_STATUSES)[number];
+
+/**
+ * Manual product-status moves allowed from the "Edit produk" form. Everything else has a dedicated action
+ * (catat pembelian, stok habis, terima, inspeksi, keputusan) that also writes costs, photos or credits.
+ * Cancelling by hand is only allowed before any quotation (no money involved yet).
+ */
+export const MANUAL_PRODUCT_MOVES: Partial<Record<ProductStatus, ProductStatus[]>> = {
+  waiting_for_purchase: ['purchasing'],
+  purchasing: ['waiting_for_purchase'],
+  purchased: ['in_transit_to_warehouse'],
+  in_transit_to_warehouse: ['purchased'],
+};

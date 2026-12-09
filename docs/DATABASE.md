@@ -206,3 +206,13 @@ dibatalkan dengan alasan, dan ledger mendapat entri `expense_reversal`. Baca: Su
 ### Storage
 `refunds/{orderId}/…` bukti transfer refund (ditulis Finance, dibaca pemilik order lewat aturan lintas-layanan),
 `expenses/{yyyy}/…` struk pengeluaran (Super Admin dan Finance saja).
+
+## Fase 5: kesiapan launch
+
+### `settings/legal`
+`pages` {terms, privacy, refund, prohibited}, masing-masing {`title`, `body`}. Diedit Super Admin di menu Halaman
+Kebijakan, berversi seperti setting lain. `body` memakai format sederhana (`## ` subjudul, `- ` poin, baris kosong
+paragraf baru), `{{businessName}}`, `{{whatsapp}}`, `{{email}}`, `{{website}}` diisi dari `settings/general`, dan
+`[[...]]` menandai bagian yang belum diisi pemilik. Dibaca publik hanya lewat API `GET /public/legal/:slug`
+(Firestore tetap tertutup untuk dokumen ini).
+

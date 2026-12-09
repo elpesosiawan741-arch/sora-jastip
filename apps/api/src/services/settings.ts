@@ -2,6 +2,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import {
   cargoSettingsSchema,
   financeSettingsSchema,
+  legalSettingsSchema,
   generalSettingsSchema,
   pricingSettingsSchema,
   validatePricingSettings,
@@ -20,6 +21,7 @@ export const SETTINGS_KINDS = {
   cargo: cargoSettingsSchema,
   general: generalSettingsSchema,
   finance: financeSettingsSchema,
+  legal: legalSettingsSchema,
 } as const;
 
 export type SettingsKind = keyof typeof SETTINGS_KINDS;

@@ -9,6 +9,7 @@ import { NewRequestPage } from './pages/NewRequest';
 import { OrderDetailPage } from './pages/OrderDetail';
 import { ProfilePage } from './pages/Profile';
 import { NotFoundPage } from './pages/NotFound';
+import { LegalPage } from './pages/Legal';
 import { AppLayout } from './components/AppLayout';
 import { RequireAuth } from './components/RequireAuth';
 
@@ -18,6 +19,7 @@ export function App() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/masuk" element={<LoginPage />} />
       <Route path="/daftar" element={<RegisterPage />} />
+      <Route path="/kebijakan/:slug" element={<LegalPage />} />
       <Route path="/lupa-password" element={<ForgotPasswordPage />} />
       <Route
         path="/lengkapi-profil"

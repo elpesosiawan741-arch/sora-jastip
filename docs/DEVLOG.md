@@ -81,3 +81,20 @@
   kas keluar); tampilan "-Rp 0".
 - Tes: 47 unit, 109 tes emulator, uji browser alur keuangan (Finance + pelanggan) tanpa error console.
 
+## 2026-12-09 — Fase 5: Kesiapan launch
+
+- Rencana MVP hanya punya Fase 1–4; Fase 5 diambil dari bagian Kesiapan Launch di dokumen rencana.
+- Screenshot UX aplikasi diambil untuk Awan (folder `ux-screens` di Library proyek).
+- Halaman kebijakan (syarat, privasi, refund & pembatalan, barang terlarang): teks di `settings/legal`, draf awal dari
+  keputusan yang disetujui, editor dengan pratinjau di admin, halaman `/kebijakan/:slug` di web, tautan di footer,
+  form daftar, dan FAQ. Teks dirender sebagai elemen React (tanpa HTML).
+- "Edit produk" tidak bisa lagi memindahkan status produk ke tahap yang punya tombol aksi (dibeli, diterima,
+  inspeksi, dsb.). Yang masih boleh: Menunggu Dibeli ↔ Sedang Dibeli, Sudah Dibeli ↔ Menuju Gudang, dan batal
+  sebelum ada penawaran.
+- API menolak start di produksi bila konfigurasi belum aman (proyek demo, emulator, CORS tanpa https, dsb.).
+- Backup: panduan dalam bahasa Indonesia memakai perintah Firebase CLI terbaru, alat `backup-check` untuk
+  membandingkan jumlah dokumen setelah pemulihan; alur export → import dicoba di emulator (17 koleksi identik).
+- Checklist launch dan panduan uji order nyata pertama (`docs/LAUNCH-CHECKLIST.md`).
+- Perbaikan: nomor keputusan kategori pengeluaran diganti ke K (nomor 15 di rencana adalah barang terlarang).
+- Tes: 50 unit, 113 emulator, uji browser halaman kebijakan (pelanggan HP + editor admin).
+

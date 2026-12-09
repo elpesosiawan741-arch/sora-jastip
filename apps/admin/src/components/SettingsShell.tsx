@@ -5,7 +5,7 @@ import { formatDateTime } from '@sora/shared';
 interface Props {
   title: string;
   description: ReactNode;
-  kind: 'pricing' | 'cargo' | 'general';
+  kind: 'pricing' | 'cargo' | 'general' | 'legal';
   version?: number;
   updatedAt?: string | null;
   canEdit: boolean;
@@ -61,7 +61,7 @@ export function SettingsShell({ title, description, kind, version, updatedAt, ca
             <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Contoh: kurs JPY turun" />
           </Field>
           {error && <Alert tone="error">{error}</Alert>}
-          {saved && <Alert tone="success">Tersimpan sebagai versi baru. Penawaran yang sudah terkirim tidak berubah.</Alert>}
+          {saved && <Alert tone="success">Tersimpan sebagai versi baru.{kind === 'pricing' || kind === 'cargo' ? ' Penawaran yang sudah terkirim tidak berubah.' : ''}</Alert>}
           <Button type="submit" loading={busy}>
             Simpan sebagai versi baru
           </Button>

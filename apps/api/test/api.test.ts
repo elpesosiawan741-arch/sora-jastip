@@ -196,6 +196,10 @@ describe('admin order management', () => {
       .set(bearer(orderAdmin))
       .send({ productStatus: 'purchasing' })
       .expect(200);
+    // statuses with their own action (purchase, receive, ...) cannot be set by hand
+    const r = await request(app).patch(`/api/v1/admin/orders/${orderId}/items/${itemId}`).set(bearer(orderAdmin)).send({ productStatus: 'received' }).expect(409);
+    expect(r.body.error.message).toMatch(/tombol aksi/);
+    await request(app).patch(`/api/v1/admin/orders/${orderId}/items/${itemId}`).set(bearer(orderAdmin)).send({ productStatus: 'cancelled' }).expect(409);
   });
 
   it('customers can no longer cancel once quoted', async () => {

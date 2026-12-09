@@ -29,6 +29,7 @@ import {
   ORDER_STATUS_LABELS,
   ORDER_TRANSITIONS,
   PRODUCT_STATUSES,
+  MANUAL_PRODUCT_MOVES,
   PRODUCT_STATUS_LABELS,
   ROLE_LABELS,
   whatsappLink,
@@ -107,7 +108,7 @@ export function OrderDetailPage() {
         <h2 className="text-lg font-semibold">Produk ({items.data.length})</h2>
         {items.error && <Alert tone="error">{items.error}</Alert>}
         {items.data.map((it, i) => (
-          <ItemCard key={it.id} orderId={id} item={it} index={i} canEdit={canEdit} categories={pricing.data?.value.categoryRules ?? []}>
+          <ItemCard key={it.id} orderId={id} item={it} index={i} canEdit={canEdit} canEditPrice={o.status === 'new_request' || o.status === 'under_review'} categories={pricing.data?.value.categoryRules ?? []}>
             <ItemOps order={o} item={it} />
           </ItemCard>
         ))}
@@ -217,10 +218,12 @@ function ItemCard({
   item,
   index,
   canEdit,
+  canEditPrice,
   categories,
   children,
 }: {
   children?: React.ReactNode;
+  canEditPrice: boolean;
   orderId: string;
   item: OrderItemDoc & { id: string };
   index: number;
@@ -345,7 +348,12 @@ function ItemCard({
           <Field label="Catatan" className="sm:col-span-2"><TextArea value={form.notes} onChange={set('notes')} maxLength={1000} /></Field>
           <Field label="Status produk">
             <Select value={form.productStatus} onChange={set('productStatus')}>
-              {PRODUCT_STATUSES.map((s) => <option key={s} value={s}>{PRODUCT_STATUS_LABELS[s]}</option>)}
+              {PRODUCT_STATUSES.filter(
+                (s) =>
+                  s === item.productStatus ||
+                  (MANUAL_PRODUCT_MOVES[item.productStatus] ?? []).includes(s) ||
+                  (canEditPrice && ((item.productStatus === 'waiting_for_purchase' && s === 'cancelled') || (item.productStatus === 'cancelled' && s === 'waiting_for_purchase'))),
+              ).map((s) => <option key={s} value={s}>{PRODUCT_STATUS_LABELS[s]}</option>)}
             </Select>
           </Field>
           <div className="flex items-end gap-2">

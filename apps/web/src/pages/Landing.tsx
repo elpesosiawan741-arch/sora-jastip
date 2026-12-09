@@ -22,7 +22,7 @@ const services = [
   { title: 'Harga yang dirinci', body: 'Penawaran memisahkan harga produk, biaya jasa, dan ongkos kirim, jadi Anda tahu untuk apa Anda membayar.' },
 ];
 
-const faqs = [
+const faqs: { q: string; a: string; link?: { to: string; label: string } }[] = [
   {
     q: 'Dari toko mana saja saya bisa titip beli?',
     a: 'Dari toko online dan marketplace Jepang, misalnya Amazon Japan, Rakuten, Mercari, dan toko resmi merek. Setiap link kami tinjau dulu sebelum memberi penawaran, karena tidak semua penjual atau barang bisa kami proses.',
@@ -45,7 +45,8 @@ const faqs = [
   },
   {
     q: 'Barang apa yang tidak bisa dikirim?',
-    a: 'Barang berbahaya dan barang yang dibatasi aturan pengiriman atau impor tidak bisa kami proses. Kalau ada produk yang termasuk, kami beri tahu saat meninjau request Anda.',
+    a: 'Barang berbahaya dan barang yang dibatasi aturan pengiriman atau impor tidak bisa kami proses. Kalau ada produk yang termasuk, kami beri tahu saat meninjau request Anda. Daftar lengkapnya ada di halaman berikut.',
+    link: { to: '/kebijakan/barang-terlarang', label: 'Lihat daftar barang terlarang' },
   },
   {
     q: 'Bagaimana cara membayar?',
@@ -53,7 +54,8 @@ const faqs = [
   },
   {
     q: 'Bisakah saya membatalkan request?',
-    a: 'Selama belum ada penawaran, Anda bisa membatalkan sendiri dari halaman pesanan. Setelah itu, hubungi kami lewat WhatsApp.',
+    a: 'Selama belum ada penawaran, Anda bisa membatalkan sendiri dari halaman pesanan. Setelah itu, hubungi kami lewat WhatsApp. Aturan lengkapnya ada di halaman berikut.',
+    link: { to: '/kebijakan/refund-dan-pembatalan', label: 'Baca aturan refund & pembatalan' },
   },
 ];
 
@@ -190,7 +192,15 @@ export function LandingPage() {
                   {f.q}
                   <span className="text-brand-700 transition group-open:rotate-45" aria-hidden="true">+</span>
                 </summary>
-                <p className="mt-3 text-sm leading-relaxed text-ink-600">{f.a}</p>
+                <p className="mt-3 text-sm leading-relaxed text-ink-600">
+                  {f.a}
+                  {f.link && (
+                    <>
+                      {' '}
+                      <Link to={f.link.to} className="font-medium text-brand-700 underline">{f.link.label}</Link>
+                    </>
+                  )}
+                </p>
               </details>
             ))}
           </div>

@@ -1,4 +1,5 @@
-import { whatsappLink } from '@sora/shared';
+import { Link } from 'react-router';
+import { LEGAL_LABELS, LEGAL_PAGES, LEGAL_SLUGS, whatsappLink } from '@sora/shared';
 import { usePublicSettings } from '../usePublicSettings';
 import { Logo } from './Logo';
 
@@ -17,6 +18,9 @@ export function SiteFooter() {
             <li><a href="/#cara-kerja" className="hover:text-white">Cara kerja</a></li>
             <li><a href="/#pengiriman" className="hover:text-white">Info pengiriman</a></li>
             <li><a href="/#faq" className="hover:text-white">FAQ</a></li>
+            {LEGAL_PAGES.map((p) => (
+              <li key={p}><Link to={`/kebijakan/${LEGAL_SLUGS[p]}`} className="hover:text-white">{LEGAL_LABELS[p]}</Link></li>
+            ))}
           </ul>
         </div>
         <div className="text-sm">

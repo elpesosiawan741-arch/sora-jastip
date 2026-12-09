@@ -6,7 +6,7 @@
  *   npm run seed            (uses FIRESTORE_EMULATOR_HOST if set)
  */
 import { FieldValue } from 'firebase-admin/firestore';
-import { cargoSettingsSchema, DEFAULT_EXPENSE_CATEGORIES, financeSettingsSchema, generalSettingsSchema, pricingSettingsSchema } from '@sora/shared';
+import { cargoSettingsSchema, DEFAULT_EXPENSE_CATEGORIES, DEFAULT_LEGAL, financeSettingsSchema, generalSettingsSchema, legalSettingsSchema, pricingSettingsSchema } from '@sora/shared';
 import { db } from '../firebase';
 
 const INITIAL = {
@@ -41,9 +41,10 @@ const INITIAL = {
     paymentMethods: [],
   }),
   finance: financeSettingsSchema.parse({
-    expenseCategories: DEFAULT_EXPENSE_CATEGORIES, // decision proposal (Phase 4)
-    revenueRecognition: 'delivered', // decision #14 proposal
+    expenseCategories: DEFAULT_EXPENSE_CATEGORIES, // decision K (approved 2026-12-09)
+    revenueRecognition: 'delivered', // decision #14 (approved 2026-12-09)
   }),
+  legal: legalSettingsSchema.parse(DEFAULT_LEGAL), // first drafts; Super Admin edits them in the dashboard
 };
 
 export async function seedSettings(log: (msg: string) => void = console.log) {

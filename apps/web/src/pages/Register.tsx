@@ -65,7 +65,11 @@ export function RegisterPage() {
         </Field>
         <label className="flex items-start gap-2.5 text-sm text-ink-700">
           <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-ink-300 text-brand-700" checked={form.agree} onChange={set('agree')} />
-          <span>Saya setuju data saya dipakai untuk memproses pesanan sesuai syarat layanan dan kebijakan privasi Sora Jastip.</span>
+          <span>
+            Saya setuju data saya dipakai untuk memproses pesanan sesuai{' '}
+            <a href="/kebijakan/syarat-layanan" target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 underline">syarat layanan</a> dan{' '}
+            <a href="/kebijakan/kebijakan-privasi" target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 underline">kebijakan privasi</a> Sora Jastip.
+          </span>
         </label>
         <Button type="submit" className="w-full" size="lg" loading={busy}>
           Daftar

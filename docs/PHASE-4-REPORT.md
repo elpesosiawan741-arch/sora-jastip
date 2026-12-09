@@ -96,7 +96,7 @@ Sama seperti sebelumnya, ditambah tiga hal:
 - Deploy ulang API dan admin seperti biasa (lihat `deploy/HOSTINGER.md`).
 
 ## Belum dikerjakan dan keputusan terbuka
-- Tiga usulan Fase 4 sudah disetujui Awan pada 9 Desember 2026 (lihat `docs/DECISIONS.md`, no. 12, 14, 15):
+- Tiga usulan Fase 4 sudah disetujui Awan pada 9 Desember 2026 (lihat `docs/DECISIONS.md`, no. 12, 14, K):
   - refund dalam Rupiah tanpa potongan, boleh sebagian;
   - pendapatan diakui saat order Diterima Pelanggan;
   - daftar kategori pengeluaran.

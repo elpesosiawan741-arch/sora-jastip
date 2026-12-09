@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test:integration": "vitest run --config vitest.config.ts",
     "seed": "tsx --env-file-if-exists=.env src/scripts/seed.ts",
-    "set-role": "tsx --env-file-if-exists=.env src/scripts/set-role.ts"
+    "set-role": "tsx --env-file-if-exists=.env src/scripts/set-role.ts",
+    "backup-check": "tsx --env-file-if-exists=.env src/scripts/backup-check.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",

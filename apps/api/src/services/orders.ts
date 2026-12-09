@@ -5,6 +5,8 @@ import {
   ORDER_STATUS_LABELS,
   type createOrderSchema,
   type OrderStatus,
+  type ProductStatus,
+  MANUAL_PRODUCT_MOVES,
   WORKFLOW_STATUSES,
 } from '@sora/shared';
 import type { z } from 'zod';
@@ -206,6 +208,15 @@ export async function updateOrderItem(
       throw conflict('Detail produk dan harga hanya bisa diubah saat order masih Request Baru atau Sedang Ditinjau');
     }
     const before = itemSnap.data()!;
+    if ('productStatus' in patch && patch.productStatus !== before.productStatus) {
+      const from = before.productStatus as ProductStatus;
+      const to = patch.productStatus as ProductStatus;
+      const preQuote = EDITABLE_PRICE_STATUSES.includes(status);
+      const ok =
+        (MANUAL_PRODUCT_MOVES[from] ?? []).includes(to) ||
+        (preQuote && ((from === 'waiting_for_purchase' && to === 'cancelled') || (from === 'cancelled' && to === 'waiting_for_purchase')));
+      if (!ok) throw conflict('Status produk ini diubah lewat tombol aksi (catat pembelian, stok habis, terima, inspeksi), supaya biaya, foto, dan saldo ikut tercatat');
+    }
     const now = FieldValue.serverTimestamp();
     tx.update(itemRef, { ...patch, updatedAt: now });
     tx.update(orderRef, { updatedAt: now });
