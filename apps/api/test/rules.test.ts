@@ -36,6 +36,11 @@ beforeAll(async () => {
     await setDoc(doc(db, 'settings/cargo'), { value: { internalCostPerKg: 230000 } });
     await setDoc(doc(db, 'auditLogs/a1'), { action: 'x' });
     await setDoc(doc(db, 'counters/orders_2612'), { value: 1 });
+    await setDoc(doc(db, 'quotations/q1'), { customerId: 'alice', orderId: 'o1', version: 1, totals: { totalIdr: 1 } });
+    await setDoc(doc(db, 'quotationInternals/q1'), { orderId: 'o1', internal: { cargoMarginIdr: 1 } });
+    await setDoc(doc(db, 'payments/p1'), { customerId: 'alice', orderId: 'o1', status: 'submitted', createdAt: 1 });
+    await setDoc(doc(db, 'ledger/l1'), { orderId: 'o1', amountIdr: 1 });
+    await setDoc(doc(db, 'aiEstimates/a1'), { orderId: 'o1' });
   });
 });
 
@@ -153,5 +158,43 @@ describe('storage', () => {
     await assertSucceeds(uploadBytes(ref(storage('alice'), 'payments/alice/proof.pdf'), img, { contentType: 'application/pdf' }));
     await assertSucceeds(getBytes(ref(storage('staff', 'finance'), 'payments/alice/proof.pdf')));
     await assertFails(getBytes(ref(storage('staff', 'japan_ops'), 'payments/alice/proof.pdf')));
+  });
+});
+
+describe('firestore: quotations, payments, ledger', () => {
+  it('quotations: owner and staff read; others and writes fail', async () => {
+    await assertSucceeds(getDoc(doc(alice(), 'quotations/q1')));
+    await assertSucceeds(getDocs(query(collection(alice(), 'quotations'), where('customerId', '==', 'alice'), where('orderId', '==', 'o1'))));
+    await assertSucceeds(getDoc(doc(staff('japan_ops'), 'quotations/q1')));
+    await assertFails(getDoc(doc(bob(), 'quotations/q1')));
+    await assertFails(getDocs(query(collection(bob(), 'quotations'), where('orderId', '==', 'o1'))));
+    await assertFails(updateDoc(doc(alice(), 'quotations/q1'), { status: 'accepted' }));
+    await assertFails(setDoc(doc(alice(), 'quotations/q2'), { customerId: 'alice' }));
+  });
+
+  it('quotation internals and AI estimates are API-only, even for super admin', async () => {
+    for (const ctx of [alice(), staff('super_admin'), staff('finance'), staff('order_admin')]) {
+      await assertFails(getDoc(doc(ctx, 'quotationInternals/q1')));
+      await assertFails(getDoc(doc(ctx, 'aiEstimates/a1')));
+    }
+  });
+
+  it('payments: owner and payment roles read; japan ops, other customers and writes fail', async () => {
+    await assertSucceeds(getDoc(doc(alice(), 'payments/p1')));
+    await assertSucceeds(getDoc(doc(staff('finance'), 'payments/p1')));
+    await assertSucceeds(getDoc(doc(staff('order_admin'), 'payments/p1')));
+    await assertFails(getDoc(doc(staff('japan_ops'), 'payments/p1')));
+    await assertFails(getDoc(doc(bob(), 'payments/p1')));
+    await assertFails(updateDoc(doc(alice(), 'payments/p1'), { status: 'verified' }));
+    await assertFails(updateDoc(doc(staff('finance'), 'payments/p1'), { status: 'verified' }));
+  });
+
+  it('ledger: finance and super admin read only; nobody writes', async () => {
+    await assertSucceeds(getDoc(doc(staff('finance'), 'ledger/l1')));
+    await assertSucceeds(getDoc(doc(staff('super_admin'), 'ledger/l1')));
+    await assertFails(getDoc(doc(staff('order_admin'), 'ledger/l1')));
+    await assertFails(getDoc(doc(alice(), 'ledger/l1')));
+    await assertFails(setDoc(doc(staff('finance'), 'ledger/l2'), { amountIdr: 1 }));
+    await assertFails(updateDoc(doc(staff('super_admin'), 'ledger/l1'), { amountIdr: 2 }));
   });
 });

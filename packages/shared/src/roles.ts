@@ -36,6 +36,12 @@ export const PERMISSIONS = {
   'pricing.read': ['order_admin', 'finance'],
   'pricing.edit': [],
   'cargo.readInternal': ['cargo_admin', 'finance'],
+  'quotations.create': ['order_admin'],
+  /** Manual price adjustment on a quotation: Super Admin only. */
+  'quotations.adjust': [],
+  'payments.read': ['order_admin', 'finance'],
+  'payments.verify': ['finance'],
+  'ledger.read': ['finance'],
   'settings.edit': [],
   'users.manage': [],
   'audit.read': [],

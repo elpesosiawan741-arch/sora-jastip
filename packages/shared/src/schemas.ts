@@ -181,6 +181,7 @@ export const generalSettingsSchema = z.object({
   businessName: text(100),
   whatsappNumber: whatsappSchema,
   supportEmail: z.string().email().max(200).or(z.literal('')),
+  customerSiteUrl: z.string().url().max(200).or(z.literal('')).default(''),
   paymentPolicy: z.enum(PAYMENT_POLICIES),
   paymentMethods: z
     .array(
@@ -210,4 +211,66 @@ export const pricingPreviewSchema = z.object({
   lengthCm: z.coerce.number().min(0).max(1000).optional(),
   widthCm: z.coerce.number().min(0).max(1000).optional(),
   heightCm: z.coerce.number().min(0).max(1000).optional(),
+});
+
+const dims = z.object({
+  lengthCm: z.coerce.number().positive().max(500),
+  widthCm: z.coerce.number().positive().max(500),
+  heightCm: z.coerce.number().positive().max(500),
+});
+
+export const quotationInputSchema = z.object({
+  extras: z
+    .array(z.object({ label: text(80).pipe(z.string().min(1)), amountJpy: z.coerce.number().int().min(0).max(10_000_000) }))
+    .max(10)
+    .default([]),
+  cargo: z
+    .object({
+      estimatedWeightKg: z.coerce.number().positive().max(500),
+      dimensions: dims.nullable().default(null),
+      source: z.enum(['ai', 'manual', 'ai_edited']).default('manual'),
+      aiEstimateId: z.string().max(64).nullable().default(null),
+    })
+    .nullable()
+    .default(null),
+  serviceChargeIdr: z.coerce.number().int().min(0).max(100_000_000).default(0),
+  serviceChargeLabel: optionalText(80),
+  adjustment: z
+    .object({
+      amountIdr: z.coerce.number().int().min(-1_000_000_000).max(1_000_000_000),
+      reason: text(500).pipe(z.string().min(5, 'Alasan penyesuaian wajib diisi')),
+    })
+    .nullable()
+    .default(null),
+  customerMessage: optionalText(1000),
+});
+export type QuotationInput = z.input<typeof quotationInputSchema>;
+
+export const quotationRejectSchema = z.object({
+  reason: optionalText(500),
+});
+
+export const paymentProofPathPattern = /^payments\/[A-Za-z0-9]{6,128}\/[A-Za-z0-9._-]{1,128}$/;
+
+export const paymentSubmitSchema = z.object({
+  quotationId: z.string().min(1).max(64),
+  methodId: z.string().min(1).max(40),
+  amountIdr: z.coerce.number().int().positive().max(10_000_000_000),
+  paidAt: z.string().max(40).refine((v) => !Number.isNaN(Date.parse(v)), 'Tanggal bayar tidak valid'),
+  proofPath: z.string().regex(paymentProofPathPattern, 'Bukti bayar tidak valid'),
+  senderName: optionalText(100),
+  note: optionalText(500),
+});
+
+export const paymentVerifySchema = z.object({
+  receivedAmountIdr: z.coerce.number().int().positive().max(10_000_000_000),
+  note: optionalText(500),
+});
+
+export const paymentRejectSchema = z.object({
+  reason: text(500).pipe(z.string().min(3, 'Alasan penolakan wajib diisi')),
+});
+
+export const aiEstimateRequestSchema = z.object({
+  orderId: z.string().min(1).max(64),
 });

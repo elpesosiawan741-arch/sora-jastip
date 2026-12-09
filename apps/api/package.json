@@ -13,6 +13,7 @@
     "set-role": "tsx --env-file-if-exists=.env src/scripts/set-role.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "@sora/shared": "0.1.0",
     "cors": "^2.8.5",
     "express": "^5.1.0",

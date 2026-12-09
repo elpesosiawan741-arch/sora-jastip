@@ -10,6 +10,8 @@ service cloud.firestore {
     function isStaff() { return role() in ['super_admin', 'order_admin', 'japan_ops', 'cargo_admin', 'finance']; }
     function isSuperAdmin() { return role() == 'super_admin'; }
     function canReadCustomers() { return role() in ['super_admin', 'order_admin', 'finance']; }
+    function canReadPayments() { return role() in ['super_admin', 'order_admin', 'finance']; }
+    function canReadLedger() { return role() in ['super_admin', 'finance']; }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
 
     match /users/{uid} {
@@ -31,6 +33,32 @@ service cloud.firestore {
           || (signedIn() && resource.data.customerId == request.auth.uid && resource.data.visibleToCustomer == true);
         allow write: if false;
       }
+    }
+
+    // Customer-safe quotation: no markup, rate, internal cost or adjustment reason.
+    match /quotations/{id} {
+      allow read: if isStaff() || (signedIn() && resource.data.customerId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Pricing snapshot, margins, internal cargo cost: API only (filtered by permission).
+    match /quotationInternals/{id} {
+      allow read, write: if false;
+    }
+
+    match /payments/{id} {
+      allow read: if canReadPayments() || (signedIn() && resource.data.customerId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Append-only financial ledger, written only by the API.
+    match /ledger/{id} {
+      allow read: if canReadLedger();
+      allow write: if false;
+    }
+
+    match /aiEstimates/{id} {
+      allow read, write: if false;
     }
 
     // General settings (business name, WhatsApp, payment methods) are public.

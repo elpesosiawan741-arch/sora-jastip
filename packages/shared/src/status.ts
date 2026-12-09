@@ -79,6 +79,12 @@ export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   refund_processing: ['cancelled'],
 };
 
+/**
+ * Statuses entered only through their own workflow (quotation, payment), never through the
+ * manual status form. Keeps order status consistent with quotation and payment records.
+ */
+export const WORKFLOW_STATUSES: OrderStatus[] = ['quotation_sent', 'awaiting_payment', 'payment_verification', 'payment_confirmed'];
+
 export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
   return ORDER_TRANSITIONS[from].includes(to);
 }

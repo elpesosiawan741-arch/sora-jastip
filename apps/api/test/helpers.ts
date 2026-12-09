@@ -21,6 +21,18 @@ export async function seed() {
   await seedSettings(() => undefined);
 }
 
+export const TEST_METHODS = [
+  { id: 'bca', type: 'bank_transfer', label: 'BCA', accountName: 'Sora Jastip', accountNumber: '1234567890', instructions: '', active: true },
+  { id: 'old', type: 'bank_transfer', label: 'Lama', accountName: '', accountNumber: '', instructions: '', active: false },
+];
+
+/** Seeded settings ship without payment methods; tests add some directly. */
+export async function setPaymentMethods() {
+  const ref = db().collection('settings').doc('general');
+  const snap = await ref.get();
+  await ref.update({ value: { ...snap.data()!.value, paymentMethods: TEST_METHODS } });
+}
+
 export interface TestUser {
   uid: string;
   email: string;

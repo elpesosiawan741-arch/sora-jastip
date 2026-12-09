@@ -2,7 +2,7 @@ import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { db } from '../src/firebase';
 import { jakartaYYMM } from '../src/services/orders';
-import { app, bearer, createUser, resetEmulators, sampleOrder, seed, signIn, type TestUser } from './helpers';
+import { app, bearer, createUser, resetEmulators, sampleOrder, seed, setPaymentMethods, signIn, type TestUser } from './helpers';
 
 let customer: TestUser;
 let other: TestUser;
@@ -180,8 +180,16 @@ describe('admin order management', () => {
     await request(app).patch(`/api/v1/admin/orders/${orderId}/items/${itemId}`).set(bearer(japanOps)).send({ priceJpy: 1 }).expect(403);
   });
 
+  it('workflow statuses cannot be set manually', async () => {
+    const r = await request(app).post(`/api/v1/admin/orders/${orderId}/status`).set(bearer(orderAdmin)).send({ to: 'quotation_sent' }).expect(409);
+    expect(r.body.error.message).toMatch(/otomatis/);
+  });
+
   it('locks price fields after the quotation is sent, but not product status', async () => {
-    await request(app).post(`/api/v1/admin/orders/${orderId}/status`).set(bearer(orderAdmin)).send({ to: 'quotation_sent' }).expect(200);
+    await setPaymentMethods();
+    const items = await db().collection('orders').doc(orderId).collection('items').orderBy('position').get();
+    await request(app).patch(`/api/v1/admin/orders/${orderId}/items/${items.docs[1]!.id}`).set(bearer(orderAdmin)).send({ priceJpy: 1500 }).expect(200);
+    await request(app).post(`/api/v1/admin/orders/${orderId}/quotations`).set(bearer(orderAdmin)).send({}).expect(201);
     await request(app).patch(`/api/v1/admin/orders/${orderId}/items/${itemId}`).set(bearer(orderAdmin)).send({ priceJpy: 1 }).expect(409);
     await request(app)
       .patch(`/api/v1/admin/orders/${orderId}/items/${itemId}`)

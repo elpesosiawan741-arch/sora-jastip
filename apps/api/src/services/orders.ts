@@ -5,12 +5,14 @@ import {
   ORDER_STATUS_LABELS,
   type createOrderSchema,
   type OrderStatus,
+  WORKFLOW_STATUSES,
 } from '@sora/shared';
 import type { z } from 'zod';
 import { db } from '../firebase';
 import { badRequest, conflict, forbidden, notFound } from '../http';
 import type { AuthUser } from '../middleware/auth';
 import { writeAudit } from './audit';
+import { cancelOpenQuotation } from './quotations';
 
 type CreateOrder = z.output<typeof createOrderSchema>;
 
@@ -136,8 +138,23 @@ export async function changeOrderStatus(
     if (!canTransition(from, to)) {
       throw conflict(`Tidak bisa mengubah status dari ${ORDER_STATUS_LABELS[from]} ke ${ORDER_STATUS_LABELS[to]}`);
     }
+    if (!opts.asCustomer) {
+      // Quotation and payment statuses are driven by their own workflows so records stay consistent.
+      if (WORKFLOW_STATUSES.includes(to)) {
+        throw conflict(`Status ${ORDER_STATUS_LABELS[to]} diatur otomatis lewat penawaran/pembayaran, bukan manual`);
+      }
+      if (from === 'payment_verification') {
+        throw conflict('Ada pembayaran yang menunggu verifikasi. Verifikasi atau tolak dulu.');
+      }
+      if (to === 'cancelled' && ((order.paidIdr as number | undefined) ?? 0) > 0) {
+        throw conflict('Order ini sudah menerima pembayaran. Proses refund lewat Super Admin, jangan langsung dibatalkan.');
+      }
+    }
+    const leavesQuote = from === 'quotation_sent' || from === 'awaiting_payment';
+    const cancelQuote = leavesQuote ? await cancelOpenQuotation(tx, order) : () => undefined;
 
     const now = FieldValue.serverTimestamp();
+    cancelQuote();
     tx.update(orderRef, { status: to, statusUpdatedAt: now, updatedAt: now });
     tx.set(orderRef.collection('events').doc(), {
       customerId: order.customerId,
