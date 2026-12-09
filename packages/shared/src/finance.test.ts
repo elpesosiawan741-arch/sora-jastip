@@ -25,6 +25,14 @@ describe('cashFlow', () => {
   it('nets ins and outs', () => {
     expect(cashFlow([{ type: 'a', direction: 'in', amountIdr: 10 }, { type: 'b', direction: 'out', amountIdr: 3 }])).toEqual({ inIdr: 10, outIdr: 3, netIdr: 7 });
   });
+  it('treats an expense reversal as less cash out, not cash in', () => {
+    expect(
+      cashFlow([
+        { type: 'expense', direction: 'out', amountIdr: 50 },
+        { type: 'expense_reversal', direction: 'in', amountIdr: 50 },
+      ]),
+    ).toEqual({ inIdr: 0, outIdr: 0, netIdr: 0 });
+  });
 });
 
 describe('toCsv', () => {

@@ -44,6 +44,22 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
   return json as T;
 }
 
+/** Downloads a file (e.g. CSV export) from the API with the user's token. */
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  const user = fb().auth.currentUser;
+  const res = await fetch(`${baseUrl}${path}`, { headers: user ? { Authorization: `Bearer ${await user.getIdToken()}` } : {} });
+  if (!res.ok) {
+    const json = await res.json().catch(() => null);
+    throw new ApiError(res.status, json?.error?.code ?? 'error', json?.error?.message ?? 'Gagal mengunduh');
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.details?.length) return `${e.message}: ${e.details.map((d) => (d.path ? `${d.path} ${d.message}` : d.message)).join('; ')}`;

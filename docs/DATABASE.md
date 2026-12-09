@@ -168,6 +168,41 @@ Baca: Super Admin, Cargo Admin, Finance.
 `warehouse-internal/{orderId}/…` khusus staf, `receipts/{orderId}/…` struk pembelian (Super Admin, Japan Ops,
 Finance).
 
-## Rencana Fase 4 (belum dibuat)
+## Fase 4: kontrol keuangan
 
-`refunds`, `expenses`, rekonsiliasi, laporan laba. Lihat dokumen rencana MVP.
+**Field baru di order:** `refundedIdr` (total refund yang sudah ditransfer), `deliveredAt` (diisi saat status jadi
+*Diterima Pelanggan*; dasar pengakuan pendapatan). Order tidak bisa dibatalkan selama masih ada dana bersih
+(`paidIdr + extraCharge.paidIdr − refundedIdr > 0`); refund dulu.
+
+### `refunds/{id}`
+Refund yang sudah ditransfer Finance: `orderId`, `orderNo`, `customerId`, `amountIdr`, `reason` (terlihat
+pelanggan), `paidAt`, `bankName`, `accountName`, `accountNumber`, `proofPath` (`refunds/{orderId}/…`), `note`,
+`status: paid`, `createdBy`. Tidak pernah diubah atau dihapus. Jumlah maksimal = dana bersih order. Mengurangi
+`creditIdr` order. Baca: pemilik order, Super Admin, Finance, Order Admin.
+
+### `expenses/{id}`
+Pengeluaran operasional: `date`, `categoryId`, `categoryLabel`, `amountIdr`, `description`, `vendor`,
+`receiptPath` (`expenses/{yyyy}/…`), `ledgerId`, `voided`, `voidReason`, `voidedBy/At`. Salah input tidak dihapus:
+dibatalkan dengan alasan, dan ledger mendapat entri `expense_reversal`. Baca: Super Admin, Finance.
+
+### `settings/finance`
+`expenseCategories` [{id, label, active}] (bisa ditambah Super Admin; kategori lama dinonaktifkan, bukan dihapus),
+`revenueRecognition: 'delivered'`. Berversi seperti setting lain.
+
+### Ledger (tambahan)
+- `refund` (out, per order, `refundId`).
+- `expense` (out, `expenseId`, `categoryId`, `effectiveAt` = tanggal pengeluaran).
+- `expense_reversal` (in, `effectiveAt` sama dengan pengeluaran aslinya). Di laporan kas, reversal mengurangi kas
+  keluar, bukan dihitung sebagai kas masuk.
+
+### Laporan (dihitung saat diminta, tidak disimpan)
+- **Laba**: order yang *Diterima Pelanggan* di periode itu. Pendapatan = pembayaran − refund; biaya langsung =
+  pembelian + kargo + bea + biaya lain; kontribusi = pendapatan − biaya langsung; laba operasional = kontribusi −
+  pengeluaran operasional (menurut tanggal pengeluaran, dikurangi pembatalan).
+- **Kas**: semua entri ledger yang dibuat di periode itu.
+- **Titipan pelanggan**: dana bersih order yang belum diterima pelanggan (kewajiban, saat ini).
+- **Rekonsiliasi**: pembayaran yang diverifikasi di periode itu, jumlah dilaporkan vs diterima, total per metode.
+
+### Storage
+`refunds/{orderId}/…` bukti transfer refund (ditulis Finance, dibaca pemilik order lewat aturan lintas-layanan),
+`expenses/{yyyy}/…` struk pengeluaran (Super Admin dan Finance saja).

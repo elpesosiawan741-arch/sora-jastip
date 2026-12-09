@@ -44,6 +44,7 @@ import { QuotationSection } from '../components/QuotationSection';
 import { PaymentCard } from '../components/PaymentCard';
 import { ItemOps, PurchasesPanel, ShippingPanel } from '../components/Operations';
 import { useApi } from '../useApi';
+import { FinancePanel } from '../components/FinancePanel';
 
 export function OrderDetailPage() {
   const { id = '' } = useParams();
@@ -115,6 +116,8 @@ export function OrderDetailPage() {
       {hasPermission(role, 'purchases.read') && <PurchasesPanel orderId={id} items={items.data} />}
 
       <ShippingPanel order={o} />
+
+      {hasPermission(role, 'reports.read') && <FinancePanel orderId={id} refundedIdr={o.refundedIdr ?? 0} />}
 
       <EventLog orderId={id} events={events.data} />
     </div>

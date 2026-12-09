@@ -63,3 +63,21 @@
 - Bug dari uji browser, sudah diperbaiki: tanggal beli tersimpan jam 07.00 (tanggal tanpa jam dibaca UTC); form
   timbang terbuka sebelum produk siap.
 - Deploy: panduan VPS Hostinger (`deploy/HOSTINGER.md`).
+
+## 2026-12-09 — Fase 4: Kontrol keuangan
+
+- Usulan keputusan Fase 4 (refund, pengakuan pendapatan saat Diterima Pelanggan, kategori pengeluaran) diajukan
+  ke Awan; dibangun dengan usulan itu.
+- Shared: `summarizeOrderLedger`, `cashFlow`, `toCsv` (dengan pengaman formula spreadsheet), skema refund,
+  pengeluaran, setting keuangan, periode.
+- API: refund penuh/sebagian (maks. dana bersih, ledger `refund`, saldo pengembalian berkurang, riwayat terlihat
+  pelanggan), pengeluaran + pembatalan lewat entri `expense_reversal`, keuangan per order (aktual vs estimasi
+  penawaran), laporan laba per periode, kas, titipan pelanggan, rekonsiliasi pembayaran, ekspor CSV (ledger, laba
+  per order, rekonsiliasi). Pembatalan order ditolak selama masih ada dana bersih; `deliveredAt` diisi saat
+  Diterima Pelanggan.
+- Admin: menu Laporan Keuangan, Pengeluaran (dengan editor kategori), Buku Besar; panel Keuangan order dengan form
+  refund dan bukti transfer. Web: kartu Pengembalian dana dan label riwayat "Dana dikembalikan".
+- Bug dari uji browser, sudah diperbaiki: pembatalan pengeluaran terhitung sebagai kas masuk (sekarang mengurangi
+  kas keluar); tampilan "-Rp 0".
+- Tes: 47 unit, 109 tes emulator, uji browser alur keuangan (Finance + pelanggan) tanpa error console.
+

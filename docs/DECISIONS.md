@@ -20,7 +20,9 @@ Keputusan 6 sampai 18 masih terbuka; lihat dokumen rencana MVP.
 
 | No | Keputusan | Usulan yang sedang dipakai |
 | --- | --- | --- |
-| 12 | Stok habis / refund | Produk itu dibatalkan dan harganya dicatat sebagai saldo pengembalian (pembayaran refund di Fase 4) |
+| 12 | Stok habis / refund | Produk itu dibatalkan dan harganya dicatat sebagai saldo pengembalian. Refund ditransfer manual oleh Finance dalam Rupiah sebesar dana yang tercatat, tanpa potongan, dengan bukti transfer; refund sebagian boleh (usulan Fase 4, belum dikonfirmasi) |
+| 14 | Pengakuan pendapatan | Saat order *Diterima Pelanggan*. Sebelum itu dana pelanggan dicatat sebagai titipan (usulan Fase 4, belum dikonfirmasi) |
+| 15 | Kategori pengeluaran operasional | Iklan, gaji & komisi, sewa gudang Jepang, software, packing, biaya bank, lainnya; Super Admin bisa menambah (usulan Fase 4, belum dikonfirmasi) |
 | 16 | Asuransi | Ditunda sampai ada info dari mitra kargo |
 
 Keputusan lain (8–11, 14, 15, 17, 18): lihat dokumen rencana MVP.

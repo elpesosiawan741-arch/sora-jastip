@@ -33,6 +33,16 @@ import { StorageImage } from '../components/StorageImage';
 import { usePublicSettings } from '../usePublicSettings';
 import { QuotationPanel } from '../components/QuotationPanel';
 
+interface RefundView {
+  id: string;
+  amountIdr: number;
+  reason: string;
+  paidAt: string;
+  bankName?: string;
+  accountNumber?: string;
+  proofPath?: string;
+}
+
 const EVENT_LABELS: Partial<Record<OrderEventDoc['type'], string>> = {
   payment_submitted: 'Bukti bayar dikirim',
   payment_verified: 'Pembayaran diterima',
@@ -49,6 +59,7 @@ const EVENT_LABELS: Partial<Record<OrderEventDoc['type'], string>> = {
   extra_charge_waived: 'Tagihan tambahan dihapuskan',
   shipment_update: 'Update pengiriman',
   courier_updated: 'Info kurir diperbarui',
+  refund_paid: 'Dana dikembalikan',
   note: 'Catatan',
 };
 
@@ -85,6 +96,10 @@ export function OrderDetailPage() {
           orderBy('createdAt', 'desc'),
         )
       : null,
+    [id, user?.uid],
+  );
+  const refunds = useCollection<RefundView>(
+    user ? query(collection(fb().db, 'refunds'), where('customerId', '==', user.uid), where('orderId', '==', id)) : null,
     [id, user?.uid],
   );
 
@@ -202,6 +217,27 @@ export function OrderDetailPage() {
               Dana yang akan dikembalikan ke Anda: <strong>{formatIdr(o.creditIdr ?? 0)}</strong>. Admin akan menghubungi Anda untuk proses pengembaliannya.
             </p>
           )}
+        </Card>
+      )}
+
+      {refunds.data.length > 0 && (
+        <Card className="space-y-2 text-sm">
+          <h2 className="text-lg font-semibold">Pengembalian dana</h2>
+          <ul className="divide-y divide-ink-100">
+            {refunds.data.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 py-2">
+                <div>
+                  <p>
+                    <strong>{formatIdr(r.amountIdr)}</strong> ditransfer {formatDateTime(r.paidAt)}
+                    {r.bankName && ` ke ${r.bankName}`}
+                    {r.accountNumber && ` ${r.accountNumber}`}
+                  </p>
+                  <p className="text-ink-600">{r.reason}</p>
+                </div>
+                {r.proofPath && <StorageImage path={r.proofPath} className="h-16 w-16 rounded object-cover" />}
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
 

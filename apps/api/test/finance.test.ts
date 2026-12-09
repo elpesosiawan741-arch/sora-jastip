@@ -110,11 +110,12 @@ describe('reports', () => {
     await Promise.all([add('customer_payment', 'in', 2_000_000), add('purchase_cost', 'out', 1_200_000), add('cargo_cost', 'out', 400_000)]);
   });
 
-  it('profit counts delivered orders; expenses net of reversals; cash counts everything', async () => {
+  it('profit counts delivered orders; expenses net of reversals; reversals reduce cash out', async () => {
     const r = await request(app).get(`/api/v1/admin/reports/summary?${q}`).set(bearer(finance)).expect(200);
     expect(r.body.profit).toMatchObject({ ordersDelivered: 1, revenueIdr: 2_000_000, directCostIdr: 1_600_000, contributionIdr: 400_000, operatingExpensesIdr: 200_000, operatingProfitIdr: 200_000 });
     expect(r.body.expensesByCategory).toEqual(expect.arrayContaining([{ id: 'software', label: 'Software & langganan', amountIdr: 200_000 }]));
-    expect(r.body.cash.inIdr).toBe(paid + 2_000_000 + 750_000);
+    // The voided 750k expense nets out of cash out; it is not cash in.
+    expect(r.body.cash.inIdr).toBe(paid + 2_000_000);
     expect(r.body.balances.customerAdvancesIdr).toBe(0);
     await request(app).get(`/api/v1/admin/reports/summary?${q}`).set(bearer(orderAdmin)).expect(403);
     await request(app).get(`/api/v1/admin/reports/summary?from=x&to=y`).set(bearer(finance)).expect(400);

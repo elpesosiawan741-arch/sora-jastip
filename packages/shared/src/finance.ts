@@ -71,7 +71,9 @@ export function cashFlow(entries: LedgerLike[]) {
   let inIdr = 0;
   let outIdr = 0;
   for (const e of entries) {
-    if (e.direction === 'in') inIdr += e.amountIdr;
+    // A reversal cancels a mistaken expense entry: it reduces cash out rather than counting as money received.
+    if (e.type === 'expense_reversal') outIdr -= e.amountIdr;
+    else if (e.direction === 'in') inIdr += e.amountIdr;
     else outIdr += e.amountIdr;
   }
   return { inIdr, outIdr, netIdr: inIdr - outIdr };
