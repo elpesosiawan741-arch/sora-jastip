@@ -199,7 +199,8 @@ export type CargoSettlementOutcome = 'within_tolerance' | 'extra_charge' | 'cred
 /**
  * Decides what happens after the order is weighed (decision #2, basis: customer cargo charge).
  * Within ±tolerance: nothing. Higher beyond tolerance: customer approves and pays the full difference.
- * Lower beyond tolerance: difference is credited to the customer, unless the policy keeps the quote.
+ * Lower beyond tolerance: the quote stands (decision #1: the difference stays as margin), unless the policy
+ * is set to credit the difference back to the customer.
  */
 export function cargoSettlement(
   quotedIdr: number,
@@ -211,7 +212,7 @@ export function cargoSettlement(
   const beyond = quotedIdr > 0 ? Math.abs(differenceIdr) > (quotedIdr * c.varianceTolerancePercent) / 100 : differenceIdr !== 0;
   if (!beyond || differenceIdr === 0) return { outcome: 'within_tolerance', differenceIdr, differencePercent, amountIdr: 0 };
   if (differenceIdr > 0) return { outcome: 'extra_charge', differenceIdr, differencePercent, amountIdr: differenceIdr };
-  if ((c.underchargePolicy ?? 'credit_difference') === 'keep_quote') {
+  if ((c.underchargePolicy ?? 'keep_quote') === 'keep_quote') {
     return { outcome: 'within_tolerance', differenceIdr, differencePercent, amountIdr: 0 };
   }
   return { outcome: 'credit', differenceIdr, differencePercent, amountIdr: -differenceIdr };

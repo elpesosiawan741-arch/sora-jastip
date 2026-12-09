@@ -42,6 +42,7 @@ import {
 import { StorageImage } from '../components/StorageImage';
 import { QuotationSection } from '../components/QuotationSection';
 import { PaymentCard } from '../components/PaymentCard';
+import { ItemOps, PurchasesPanel, ShippingPanel } from '../components/Operations';
 import { useApi } from '../useApi';
 
 export function OrderDetailPage() {
@@ -105,9 +106,15 @@ export function OrderDetailPage() {
         <h2 className="text-lg font-semibold">Produk ({items.data.length})</h2>
         {items.error && <Alert tone="error">{items.error}</Alert>}
         {items.data.map((it, i) => (
-          <ItemCard key={it.id} orderId={id} item={it} index={i} canEdit={canEdit} categories={pricing.data?.value.categoryRules ?? []} />
+          <ItemCard key={it.id} orderId={id} item={it} index={i} canEdit={canEdit} categories={pricing.data?.value.categoryRules ?? []}>
+            <ItemOps order={o} item={it} />
+          </ItemCard>
         ))}
       </section>
+
+      {hasPermission(role, 'purchases.read') && <PurchasesPanel orderId={id} items={items.data} />}
+
+      <ShippingPanel order={o} />
 
       <EventLog orderId={id} events={events.data} />
     </div>
@@ -208,7 +215,9 @@ function ItemCard({
   index,
   canEdit,
   categories,
+  children,
 }: {
+  children?: React.ReactNode;
   orderId: string;
   item: OrderItemDoc & { id: string };
   index: number;
@@ -343,6 +352,7 @@ function ItemCard({
         </form>
       )}
       {error && <Alert tone="error" className="mt-3">{error}</Alert>}
+      {children}
     </Card>
   );
 }
@@ -370,6 +380,18 @@ const EVENT_LABELS: Partial<Record<OrderEventDoc['type'], string>> = {
   payment_submitted: 'Bukti bayar masuk',
   payment_verified: 'Pembayaran diverifikasi',
   payment_rejected: 'Pembayaran ditolak',
+  item_purchased: 'Produk dibeli',
+  item_cancelled: 'Produk dibatalkan',
+  item_received: 'Produk tiba di gudang',
+  item_inspected: 'Inspeksi lolos',
+  item_issue: 'Masalah ditemukan',
+  item_issue_resolved: 'Keputusan masalah',
+  order_weighed: 'Paket ditimbang',
+  extra_charge_accepted: 'Tagihan tambahan disetujui',
+  extra_charge_rejected: 'Tagihan tambahan ditolak',
+  extra_charge_waived: 'Tagihan tambahan dihapus',
+  shipment_update: 'Update pengiriman',
+  courier_updated: 'Kurir diperbarui',
 };
 
 function EventLog({ orderId, events }: { orderId: string; events: (OrderEventDoc & { id: string })[] }) {

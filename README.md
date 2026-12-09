@@ -64,7 +64,7 @@ npm run build          # build semua app
    npx firebase use --add <project-id>
    npx firebase deploy --only firestore:rules,firestore:indexes,storage
    ```
-2. **API di VPS**: buat service account (Firebase console > Project settings > Service accounts), simpan di
+2. **API di VPS** (panduan Hostinger: [deploy/HOSTINGER.md](deploy/HOSTINGER.md)): buat service account (Firebase console > Project settings > Service accounts), simpan di
    `deploy/secrets/service-account.json`, salin `deploy/api.env.example` ke `deploy/api.env`, lalu
    `docker compose -f deploy/docker-compose.yml up -d --build`. Jalankan seed sekali:
    `docker compose -f deploy/docker-compose.yml run --rm api node dist/scripts/seed.js`.

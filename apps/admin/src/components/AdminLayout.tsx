@@ -7,6 +7,7 @@ const nav: { to: string; label: string; permission?: Permission; end?: boolean }
   { to: '/', label: 'Beranda', end: true },
   { to: '/orders', label: 'Order', permission: 'orders.read' },
   { to: '/payments', label: 'Pembayaran', permission: 'payments.read' },
+  { to: '/shipments', label: 'Batch Kirim', permission: 'orders.read' },
   { to: '/customers', label: 'Pelanggan', permission: 'customers.read' },
   { to: '/calculator', label: 'Kalkulator Harga', permission: 'pricing.read' },
   { to: '/settings/pricing', label: 'Setting Harga', permission: 'pricing.read' },

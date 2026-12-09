@@ -61,8 +61,14 @@ export function CargoSettingsPage() {
           <Field label="Berat tertagih minimum (kg)" hint="Keputusan bisnis no. 6">
             <NumberInput step="0.1" value={v.minChargeableKg} onChange={(n) => set('minChargeableKg', n)} />
           </Field>
-          <Field label="Toleransi selisih biaya kargo (%)" hint="Kenaikan sampai batas ini ditanggung Sora Jastip; di atasnya perlu persetujuan pelanggan.">
+          <Field label="Toleransi selisih biaya kargo (%)" hint="Selisih ongkir kargo (naik atau turun) sampai batas ini tidak mengubah tagihan. Di atasnya, kenaikan ditagih penuh setelah pelanggan setuju.">
             <NumberInput step="0.1" value={v.varianceTolerancePercent} onChange={(n) => set('varianceTolerancePercent', n)} />
+          </Field>
+          <Field label="Jika berat aktual lebih ringan" hint="Di luar toleransi">
+            <Select value={v.underchargePolicy ?? 'keep_quote'} onChange={(e) => set('underchargePolicy', e.target.value as CargoSettings['underchargePolicy'])}>
+              <option value="keep_quote">Tetap sesuai penawaran (keputusan no. 1)</option>
+              <option value="credit_difference">Selisih jadi saldo pengembalian pelanggan</option>
+            </Select>
           </Field>
         </div>
       </Card>

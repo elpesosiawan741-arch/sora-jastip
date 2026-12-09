@@ -187,9 +187,9 @@ describe('cargoSettlement', () => {
   it('charges the full difference above tolerance', () => {
     expect(cargoSettlement(1_000_000, 1_180_000, c)).toMatchObject({ outcome: 'extra_charge', amountIdr: 180_000 });
   });
-  it('credits the difference below tolerance unless the policy keeps the quote', () => {
-    expect(cargoSettlement(1_180_000, 885_000, c)).toMatchObject({ outcome: 'credit', amountIdr: 295_000 });
-    expect(cargoSettlement(1_180_000, 885_000, { ...c, underchargePolicy: 'keep_quote' }).outcome).toBe('within_tolerance');
+  it('keeps the quote when lighter (decision #1) unless the policy credits the difference', () => {
+    expect(cargoSettlement(1_180_000, 885_000, c).outcome).toBe('within_tolerance');
+    expect(cargoSettlement(1_180_000, 885_000, { ...c, underchargePolicy: 'credit_difference' })).toMatchObject({ outcome: 'credit', amountIdr: 295_000 });
   });
   it('charges everything when nothing was quoted for cargo', () => {
     expect(cargoSettlement(0, 295_000, c)).toMatchObject({ outcome: 'extra_charge', amountIdr: 295_000 });

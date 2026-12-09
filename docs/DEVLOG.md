@@ -42,3 +42,24 @@
 - Tes: 38 unit, 75 tes emulator (34 API Fase 1, 22 alur Fase 2, 19 Security Rules), uji browser alur penuh.
 - Bug dari uji browser, sudah diperbaiki: jumlah transfer tidak diperbarui ke sisa tagihan setelah bayar sebagian.
   Peringatan IPv6 dari rate limiter diperbaiki (`ipKeyGenerator`).
+
+## 2026-12-09 — Fase 3: Operasional
+
+- Keputusan Fase 3 (#6, toleransi 5%, #13, #7, foto gudang) diajukan ke Awan; dibangun dengan usulan default yang
+  bisa diubah (toleransi dan kebijakan kargo lebih ringan ada di Setting Kargo).
+- Shared: `cargoSettlement` (±toleransi: tidak berubah; lebih berat: tagih penuh selisih; lebih ringan: saldo
+  pengembalian atau tetap), skema pembelian/gudang/timbang/batch, izin baru per peran.
+- API: catat pembelian (biaya ke ledger, status order otomatis Sedang Dibeli/Sudah Dibeli), stok habis (saldo
+  pengembalian), terima gudang dengan foto (publik/internal), inspeksi dan keputusan Issue Found, timbang per order
+  dengan aturan kargo dari snapshot penawaran, tagihan tambahan (setuju/tolak/bayar/verifikasi/hapuskan), batch
+  kirim (status batch menggerakkan semua order), biaya aktual batch dialokasikan per kg ke ledger, kurir lokal + resi.
+- Penjaga status manual: Sudah Dibeli / Tiba di Gudang / Siap Dikirim hanya bila datanya lengkap; Dalam Perjalanan
+  dan Tiba di Indonesia hanya lewat batch.
+- Admin: aksi per produk (beli, stok habis, terima, inspeksi, keputusan), panel pembelian internal, panel timbang &
+  pengiriman, halaman Batch Kirim dengan biaya aktual. Web: foto gudang, hasil inspeksi, tagihan tambahan + bayar,
+  info pengiriman dan resi, label riwayat baru.
+- Tes: 42 unit, 98 tes emulator (termasuk 20 tes alur operasional dan aturan Storage lintas-layanan), uji browser
+  alur penuh dari request sampai Siap Diantar dengan lima peran.
+- Bug dari uji browser, sudah diperbaiki: tanggal beli tersimpan jam 07.00 (tanggal tanpa jam dibaca UTC); form
+  timbang terbuka sebelum produk siap.
+- Deploy: panduan VPS Hostinger (`deploy/HOSTINGER.md`).

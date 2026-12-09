@@ -70,6 +70,7 @@ export function PaymentCard({ p, showOrder }: { p: PaymentDoc & { id: string }; 
           <div className="flex flex-wrap items-start justify-between gap-2">
             <p className="font-semibold">
               {formatIdr(p.amountIdr)} · {p.methodLabel}
+              {p.purpose === 'extra_charge' && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-normal text-amber-900">tagihan tambahan kargo</span>}
             </p>
             <span
               className={cx(

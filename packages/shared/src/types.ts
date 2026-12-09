@@ -122,7 +122,19 @@ export interface OrderEventDoc {
     | 'quotation_returned'
     | 'payment_submitted'
     | 'payment_verified'
-    | 'payment_rejected';
+    | 'payment_rejected'
+    | 'item_purchased'
+    | 'item_cancelled'
+    | 'item_received'
+    | 'item_inspected'
+    | 'item_issue'
+    | 'item_issue_resolved'
+    | 'order_weighed'
+    | 'extra_charge_accepted'
+    | 'extra_charge_rejected'
+    | 'extra_charge_waived'
+    | 'shipment_update'
+    | 'courier_updated';
   from: OrderStatus | null;
   to: OrderStatus | null;
   note: string;
@@ -186,6 +198,8 @@ export interface QuotationDoc {
 
 export interface PaymentDoc {
   id: string;
+  purpose?: 'order' | 'extra_charge';
+  extraChargeId?: string | null;
   orderId: string;
   orderNo: string;
   customerId: string;

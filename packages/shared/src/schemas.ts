@@ -172,7 +172,7 @@ export const cargoSettingsSchema = z.object({
   roundingStepKg: z.coerce.number().positive().max(10),
   minChargeableKg: z.coerce.number().min(0).max(1000),
   varianceTolerancePercent: z.coerce.number().min(0).max(100),
-  underchargePolicy: z.enum(['keep_quote', 'credit_difference']).default('credit_difference'),
+  underchargePolicy: z.enum(['keep_quote', 'credit_difference']).default('keep_quote'),
 });
 
 export const PAYMENT_POLICIES = ['full_upfront', 'two_stage'] as const;

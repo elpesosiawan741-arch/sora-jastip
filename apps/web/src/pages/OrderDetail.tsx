@@ -20,7 +20,9 @@ import {
 import {
   CUSTOMER_CANCELLABLE,
   ORDER_STATUS_LABELS,
+  ISSUE_DECISION_LABELS,
   formatDateTime,
+  formatIdr,
   formatJpy,
   whatsappLink,
   type OrderDoc,
@@ -30,6 +32,25 @@ import {
 import { StorageImage } from '../components/StorageImage';
 import { usePublicSettings } from '../usePublicSettings';
 import { QuotationPanel } from '../components/QuotationPanel';
+
+const EVENT_LABELS: Partial<Record<OrderEventDoc['type'], string>> = {
+  payment_submitted: 'Bukti bayar dikirim',
+  payment_verified: 'Pembayaran diterima',
+  payment_rejected: 'Pembayaran perlu dicek ulang',
+  item_purchased: 'Produk dibeli',
+  item_cancelled: 'Produk dibatalkan',
+  item_received: 'Tiba di gudang Jepang',
+  item_inspected: 'Lolos inspeksi',
+  item_issue: 'Ada masalah pada produk',
+  item_issue_resolved: 'Keputusan produk bermasalah',
+  order_weighed: 'Paket ditimbang',
+  extra_charge_accepted: 'Tagihan tambahan disetujui',
+  extra_charge_rejected: 'Tagihan tambahan ditolak',
+  extra_charge_waived: 'Tagihan tambahan dihapuskan',
+  shipment_update: 'Update pengiriman',
+  courier_updated: 'Info kurir diperbarui',
+  note: 'Catatan',
+};
 
 /** Customer-facing progress milestones (subset of statuses). */
 const MILESTONES = [
@@ -156,6 +177,34 @@ export function OrderDetailPage() {
         <Alert>Penawaran harga akan muncul di sini setelah tim kami selesai meninjau produk Anda.</Alert>
       )}
 
+      {(o.courier || o.cargoActual || (o.creditIdr ?? 0) > 0) && (
+        <Card className="space-y-2 text-sm">
+          <h2 className="text-lg font-semibold">Pengiriman</h2>
+          {o.courier && (
+            <p>
+              Dikirim lewat <strong>{o.courier.courier}</strong>
+              {o.courier.trackingNo && (
+                <>
+                  , nomor resi <strong className="select-all">{o.courier.trackingNo}</strong>
+                </>
+              )}
+              .
+            </p>
+          )}
+          {o.cargoActual && (
+            <p className="text-ink-700">
+              Berat paket: {o.cargoActual.weightKg} kg (ditagih {o.cargoActual.chargeableKg} kg).
+              {o.cargoActual.outcome === 'within_tolerance' && ' Sesuai estimasi, tidak ada biaya tambahan.'}
+            </p>
+          )}
+          {(o.creditIdr ?? 0) > 0 && (
+            <p className="text-ink-700">
+              Dana yang akan dikembalikan ke Anda: <strong>{formatIdr(o.creditIdr ?? 0)}</strong>. Admin akan menghubungi Anda untuk proses pengembaliannya.
+            </p>
+          )}
+        </Card>
+      )}
+
       {o.currentQuotationId && <QuotationPanel order={o} />}
 
       <section>
@@ -186,6 +235,24 @@ export function OrderDetailPage() {
                     {it.priceJpy != null && ` · ${formatJpy(it.priceJpy)}`}
                   </p>
                   {it.notes && <p className="mt-1 text-sm text-ink-500">Catatan: {it.notes}</p>}
+                  {it.cancelReason && <p className="mt-1 text-sm text-red-700">{it.cancelReason}</p>}
+                  {it.inspection?.result === 'issue' && (
+                    <p className="mt-1 text-sm text-amber-800">
+                      Hasil inspeksi: {it.inspection.note}
+                      {it.issueResolution ? ` · Keputusan: ${ISSUE_DECISION_LABELS[it.issueResolution.decision]}` : ' · Admin akan menghubungi Anda lewat WhatsApp.'}
+                    </p>
+                  )}
+                  {it.inspection?.result === 'ok' && <p className="mt-1 text-sm text-emerald-800">Lolos inspeksi</p>}
+                  {it.photoPaths && it.photoPaths.length > 0 && (
+                    <div className="mt-2">
+                      <p className="text-xs text-ink-500">Foto dari gudang Jepang</p>
+                      <div className="mt-1 flex flex-wrap gap-2">
+                        {it.photoPaths.map((p) => (
+                          <StorageImage key={p} path={p} className="h-20 w-20 rounded-lg object-cover ring-1 ring-ink-100" />
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </li>
@@ -205,7 +272,7 @@ export function OrderDetailPage() {
                   <span className="mt-1.5 h-2 w-2 flex-none rounded-full bg-brand-600" />
                   <div>
                     <p className="text-sm font-medium text-ink-900">
-                      {ev.type === 'created' ? 'Request dibuat' : ev.to ? ORDER_STATUS_LABELS[ev.to] : 'Catatan'}
+                      {ev.type === 'created' ? 'Request dibuat' : ev.to ? ORDER_STATUS_LABELS[ev.to] : (EVENT_LABELS[ev.type] ?? 'Catatan')}
                     </p>
                     {ev.note && <p className="text-sm text-ink-600">{ev.note}</p>}
                     <p className="text-xs text-ink-500">{formatDateTime(ev.createdAt)}</p>

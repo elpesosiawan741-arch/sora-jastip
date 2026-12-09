@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { collection, orderBy, query, where } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
+import { StorageImage } from './StorageImage';
 import { Alert, Button, Card, Field, Input, Select, TextArea, api, cx, errorMessage, fb, useAuth, useCollection } from '@sora/client';
 import {
   PAYMENT_STATUS_LABELS,
@@ -74,11 +75,38 @@ export function QuotationPanel({ order }: { order: OrderDoc }) {
   if (quotes.error) return <Alert tone="error">{quotes.error}</Alert>;
   if (!current) return null;
 
+  const orderPayments = payments.data.filter((p) => (p.purpose ?? 'order') === 'order');
+  const extraPayments = payments.data.filter((p) => p.purpose === 'extra_charge');
+  const x = order.extraCharge;
   return (
     <div className="space-y-4">
       <QuotationCard order={order} q={current} />
-      {(order.status === 'awaiting_payment' || order.status === 'payment_verification' || payments.data.length > 0) && current.status === 'accepted' && (
-        <PaymentSection order={order} q={current} payments={payments.data} />
+      {(order.status === 'awaiting_payment' || order.status === 'payment_verification' || orderPayments.length > 0) && current.status === 'accepted' && (
+        <PaymentSection
+          order={order}
+          q={current}
+          payments={orderPayments}
+          purpose="order"
+          title="Pembayaran"
+          remaining={Math.max(0, (order.dueNowIdr ?? current.totals.dueNowIdr) - (order.paidIdr ?? 0))}
+          partlyPaid={(order.paidIdr ?? 0) > 0}
+          canSubmit={order.status === 'awaiting_payment'}
+          pending={order.status === 'payment_verification'}
+        />
+      )}
+      {x && x.status !== 'waived' && <ExtraChargeCard order={order} />}
+      {x && ['awaiting_payment', 'payment_verification', 'paid'].includes(x.status) && current.status === 'accepted' && (
+        <PaymentSection
+          order={order}
+          q={current}
+          payments={extraPayments}
+          purpose="extra_charge"
+          title="Pembayaran tagihan tambahan"
+          remaining={Math.max(0, x.amountIdr - x.paidIdr)}
+          partlyPaid={x.paidIdr > 0}
+          canSubmit={x.status === 'awaiting_payment'}
+          pending={x.status === 'payment_verification'}
+        />
       )}
     </div>
   );
@@ -159,9 +187,20 @@ function QuotationCard({ order, q }: { order: OrderDoc; q: QuotationDoc }) {
   );
 }
 
-function PaymentSection({ order, q, payments }: { order: OrderDoc; q: QuotationDoc; payments: (PaymentDoc & { id: string })[] }) {
+interface PaymentSectionProps {
+  order: OrderDoc;
+  q: QuotationDoc;
+  payments: (PaymentDoc & { id: string })[];
+  purpose: 'order' | 'extra_charge';
+  title: string;
+  remaining: number;
+  partlyPaid: boolean;
+  canSubmit: boolean;
+  pending: boolean;
+}
+
+function PaymentSection({ order, q, payments, purpose, title, remaining, partlyPaid, canSubmit, pending }: PaymentSectionProps) {
   const { user } = useAuth();
-  const remaining = Math.max(0, (order.dueNowIdr ?? q.totals.dueNowIdr) - (order.paidIdr ?? 0));
   const [methodId, setMethodId] = useState(q.paymentMethods[0]?.id ?? '');
   const [amount, setAmount] = useState(String(remaining));
   const [paidAt, setPaidAt] = useState(() => localNow());
@@ -173,7 +212,6 @@ function PaymentSection({ order, q, payments }: { order: OrderDoc; q: QuotationD
   // After a partial payment is verified, prefill the new remainder.
   useEffect(() => setAmount(String(remaining)), [remaining]);
   const method = q.paymentMethods.find((m) => m.id === methodId);
-  const canSubmit = order.status === 'awaiting_payment';
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -188,7 +226,7 @@ function PaymentSection({ order, q, payments }: { order: OrderDoc; q: QuotationD
       const proofPath = `payments/${user.uid}/${crypto.randomUUID().replace(/-/g, '')}.${ext}`;
       await uploadBytes(ref(fb().storage, proofPath), file, { contentType: file.type });
       await api(`/orders/${order.id}/payments`, {
-        body: { quotationId: q.id, methodId, amountIdr: Number(amount), paidAt: new Date(paidAt).toISOString(), proofPath, senderName, note },
+        body: { purpose, quotationId: q.id, methodId, amountIdr: Number(amount), paidAt: new Date(paidAt).toISOString(), proofPath, senderName, note },
       });
       setFile(null);
       setNote('');
@@ -201,14 +239,14 @@ function PaymentSection({ order, q, payments }: { order: OrderDoc; q: QuotationD
 
   return (
     <Card>
-      <h2 className="text-lg font-semibold">Pembayaran</h2>
-      {order.status === 'payment_verification' && (
+      <h2 className="text-lg font-semibold">{title}</h2>
+      {pending && (
         <Alert className="mt-3">Bukti bayar sudah kami terima dan sedang dicek oleh tim keuangan. Kami kabari setelah terverifikasi.</Alert>
       )}
       {canSubmit && (
         <>
           <p className="mt-1 text-sm text-ink-700">
-            {(order.paidIdr ?? 0) > 0 ? 'Sisa yang perlu dibayar' : 'Total yang perlu dibayar'}: <strong>{formatIdr(remaining)}</strong>
+            {partlyPaid ? 'Sisa yang perlu dibayar' : 'Total yang perlu dibayar'}: <strong>{formatIdr(remaining)}</strong>
           </p>
           <form onSubmit={submit} className="mt-4 space-y-4">
             <Field label="Metode pembayaran" required>
@@ -285,6 +323,70 @@ function PaymentSection({ order, q, payments }: { order: OrderDoc; q: QuotationD
           </ul>
         </div>
       )}
+    </Card>
+  );
+}
+
+function ExtraChargeCard({ order }: { order: OrderDoc }) {
+  const x = order.extraCharge!;
+  const c = order.cargoActual;
+  const [busy, setBusy] = useState<'accept' | 'reject' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState('');
+
+  async function decide(kind: 'accept' | 'reject') {
+    setBusy(kind);
+    setError(null);
+    try {
+      await api(`/orders/${order.id}/extra-charge/${kind}`, { body: kind === 'reject' ? { reason } : {} });
+      setRejecting(false);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card>
+      <h2 className="text-lg font-semibold">Tagihan tambahan ongkir kargo</h2>
+      {c && (
+        <p className="mt-2 text-sm text-ink-700">
+          Paket Anda ditimbang {c.chargeableKg} kg tertagih (estimasi di penawaran lebih ringan). Ongkir kargo menjadi {formatIdr(c.amountIdr)} dari estimasi{' '}
+          {formatIdr(c.quotedIdr)}.
+        </p>
+      )}
+      <p className="mt-3 text-base">
+        Tambahan: <strong>{formatIdr(x.amountIdr)}</strong>
+      </p>
+      {c && c.photoPaths.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {c.photoPaths.map((p) => (
+            <StorageImage key={p} path={p} className="h-20 w-20 rounded-lg object-cover ring-1 ring-ink-100" />
+          ))}
+        </div>
+      )}
+      {x.status === 'pending_approval' && !rejecting && (
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+          <Button onClick={() => decide('accept')} loading={busy === 'accept'} disabled={!!busy}>Setujui & bayar</Button>
+          <Button variant="secondary" onClick={() => setRejecting(true)} disabled={!!busy}>Tolak</Button>
+        </div>
+      )}
+      {rejecting && (
+        <div className="mt-4 space-y-3">
+          <Field label="Alasan (opsional)">
+            <TextArea rows={2} value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+          </Field>
+          <div className="flex gap-2">
+            <Button variant="danger" onClick={() => decide('reject')} loading={busy === 'reject'}>Kirim penolakan</Button>
+            <Button variant="ghost" onClick={() => setRejecting(false)}>Batal</Button>
+          </div>
+        </div>
+      )}
+      {x.status === 'rejected' && <Alert tone="warning" className="mt-3">Anda menolak tagihan ini. Admin akan menghubungi Anda lewat WhatsApp untuk solusinya. Paket belum bisa dikirim.</Alert>}
+      {x.status === 'paid' && <Alert tone="success" className="mt-3">Tagihan tambahan sudah lunas.</Alert>}
+      {error && <Alert tone="error" className="mt-3">{error}</Alert>}
     </Card>
   );
 }

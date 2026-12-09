@@ -130,6 +130,44 @@ dibuat sebagai entri baru (Fase 3+). Baca: Super Admin, Finance.
 
 Input (teks produk) dan output estimasi berat/ukuran dari AI, model, pemakaian token, pembuat. Hanya lewat API.
 
-## Rencana Fase 3–4 (belum dibuat)
+## Fase 3: operasional
 
-`purchases`, `warehouseReceipts`, `shipments` + `shipmentCosts`, `refunds`, `expenses`. Lihat dokumen rencana MVP.
+**Field baru di order:** `cargoActual` (hasil timbang: berat, dimensi, kg tertagih, ongkir aktual, estimasi,
+selisih, `outcome`, foto), `extraCharge` (tagihan selisih kargo: `amountIdr`, `paidIdr`, `status`
+pending_approval → awaiting_payment → payment_verification → paid / rejected / waived), `creditIdr` (saldo yang
+harus dikembalikan ke pelanggan: stok habis, retur/refund barang bermasalah, kargo lebih ringan), `shipmentId`,
+`shipmentCode`, `courier` {courier, trackingNo, at}.
+
+**Field baru di item (dibaca pelanggan, tanpa biaya):** `purchaseId`, `purchasedAt`, `receivedAt`, `photoPaths`
+(foto gudang yang boleh dilihat), `inspection` {result, note, at}, `issueResolution` {decision, note, at},
+`cancelReason`.
+
+### `purchases/{id}`
+Pembelian aktual per item: harga satuan JPY, jumlah, ongkir domestik, pajak, kurs aktual, `totalJpy`, `costIdr`,
+toko, resi Jepang, path struk (`receipts/{orderId}/…`), harga di penawaran. Baca: Super Admin, Japan Ops, Finance.
+
+### `warehouseReceipts/{id}`
+Catatan gudang (`kind`: receive / inspection / weigh) lengkap dengan semua foto, termasuk foto internal.
+Baca: staf.
+
+### `shipments/{id}`
+Batch kirim: `code` (SB-YYMM-NN dari `counters/shipments_YYMM`), `status` (preparing → departed → arrived_id →
+customs_cleared), `orderIds`, `orders` (ringkasan + kg tertagih), `totalChargeableKg`, `partnerRef`, waktu
+berangkat/tiba/bea cukai. Baca: staf.
+
+### `shipmentCosts/{id}`
+Biaya aktual batch (kargo/bea cukai/lainnya), nomor invoice, dan `allocations` per order menurut kg tertagih.
+Baca: Super Admin, Cargo Admin, Finance.
+
+### Ledger (tambahan)
+`purchase_cost` (out, per item, dengan `amountJpy` dan `rate`), `cargo_cost` / `customs_cost` / `other_cost`
+(out, per order dari alokasi batch), `customer_payment` dengan `purpose: extra_charge`.
+
+### Storage
+`warehouse/{orderId}/…` foto gudang yang bisa dilihat pemilik order (aturan Storage membaca `orders/{orderId}`),
+`warehouse-internal/{orderId}/…` khusus staf, `receipts/{orderId}/…` struk pembelian (Super Admin, Japan Ops,
+Finance).
+
+## Rencana Fase 4 (belum dibuat)
+
+`refunds`, `expenses`, rekonsiliasi, laporan laba. Lihat dokumen rencana MVP.
