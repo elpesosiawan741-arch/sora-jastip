@@ -49,6 +49,22 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
+    // Refund transfer proofs (Phase 4): Finance uploads; the order's customer can see them.
+    match /refunds/{orderId}/{fileName} {
+      allow read: if role() in ['super_admin', 'finance', 'order_admin']
+        || (request.auth != null
+            && firestore.get(/databases/(default)/documents/orders/$(orderId)).data.customerId == request.auth.uid);
+      allow create: if resource == null && role() in ['super_admin', 'finance'] && isImageOrPdf() && under(10);
+      allow update, delete: if false;
+    }
+
+    // Operating expense receipts.
+    match /expenses/{year}/{fileName} {
+      allow read: if role() in ['super_admin', 'finance'];
+      allow create: if resource == null && role() in ['super_admin', 'finance'] && isImageOrPdf() && under(10);
+      allow update, delete: if false;
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

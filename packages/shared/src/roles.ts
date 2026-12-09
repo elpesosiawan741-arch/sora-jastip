@@ -50,6 +50,10 @@ export const PERMISSIONS = {
   'issues.resolve': ['order_admin'],
   'shipments.write': ['cargo_admin'],
   'shipments.costs': ['cargo_admin', 'finance'],
+  /** Phase 4: pay out refunds, record operating expenses, read finance reports. */
+  'refunds.write': ['finance'],
+  'expenses.write': ['finance'],
+  'reports.read': ['finance'],
   /** Waive a cargo extra charge. */
   'charges.waive': [],
   'settings.edit': [],

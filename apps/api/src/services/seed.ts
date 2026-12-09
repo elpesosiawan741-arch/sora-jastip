@@ -6,7 +6,7 @@
  *   npm run seed            (uses FIRESTORE_EMULATOR_HOST if set)
  */
 import { FieldValue } from 'firebase-admin/firestore';
-import { cargoSettingsSchema, generalSettingsSchema, pricingSettingsSchema } from '@sora/shared';
+import { cargoSettingsSchema, DEFAULT_EXPENSE_CATEGORIES, financeSettingsSchema, generalSettingsSchema, pricingSettingsSchema } from '@sora/shared';
 import { db } from '../firebase';
 
 const INITIAL = {
@@ -39,6 +39,10 @@ const INITIAL = {
     supportEmail: '',
     paymentPolicy: 'full_upfront', // decision #1 (2026-12-09)
     paymentMethods: [],
+  }),
+  finance: financeSettingsSchema.parse({
+    expenseCategories: DEFAULT_EXPENSE_CATEGORIES, // decision proposal (Phase 4)
+    revenueRecognition: 'delivered', // decision #14 proposal
   }),
 };
 

@@ -147,7 +147,9 @@ export async function changeOrderStatus(
       if (from === 'payment_verification') {
         throw conflict('Ada pembayaran yang menunggu verifikasi. Verifikasi atau tolak dulu.');
       }
-      if (to === 'cancelled' && ((order.paidIdr as number | undefined) ?? 0) > 0) {
+      const netPaid =
+        ((order.paidIdr as number | undefined) ?? 0) + ((order.extraCharge?.paidIdr as number | undefined) ?? 0) - ((order.refundedIdr as number | undefined) ?? 0);
+      if (to === 'cancelled' && netPaid > 0) {
         throw conflict('Order ini sudah menerima pembayaran. Proses refund lewat Super Admin, jangan langsung dibatalkan.');
       }
     }
@@ -157,7 +159,7 @@ export async function changeOrderStatus(
 
     const now = FieldValue.serverTimestamp();
     cancelQuote();
-    tx.update(orderRef, { status: to, statusUpdatedAt: now, updatedAt: now });
+    tx.update(orderRef, { status: to, statusUpdatedAt: now, updatedAt: now, ...(to === 'delivered' ? { deliveredAt: now } : {}) });
     tx.set(orderRef.collection('events').doc(), {
       customerId: order.customerId,
       type: 'status_changed',

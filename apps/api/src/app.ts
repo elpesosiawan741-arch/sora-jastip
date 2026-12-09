@@ -18,6 +18,7 @@ import { adminPaymentsRouter } from './routes/admin/payments';
 import { adminAiRouter } from './routes/admin/ai';
 import { adminOperationsRouter } from './routes/admin/operations';
 import { adminShipmentsRouter } from './routes/admin/shipments';
+import { adminFinanceRouter } from './routes/admin/finance';
 
 export function createApp() {
   const app = express();
@@ -55,6 +56,7 @@ export function createApp() {
   admin.use('/orders', adminOrdersRouter);
   admin.use('/orders', adminOperationsRouter);
   admin.use('/shipments', adminShipmentsRouter);
+  admin.use('/', adminFinanceRouter);
   admin.use('/payments', adminPaymentsRouter);
   admin.use('/ai', adminAiRouter);
   admin.use('/customers', adminCustomersRouter);

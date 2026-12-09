@@ -45,6 +45,8 @@ beforeAll(async () => {
     await setDoc(doc(db, 'warehouseReceipts/w1'), { orderId: 'o1' });
     await setDoc(doc(db, 'shipments/s1'), { code: 'SB-2612-01' });
     await setDoc(doc(db, 'shipmentCosts/c1'), { shipmentId: 's1', amountIdr: 1 });
+    await setDoc(doc(db, 'refunds/r1'), { orderId: 'o1', customerId: 'alice', amountIdr: 1 });
+    await setDoc(doc(db, 'expenses/e1'), { amountIdr: 1 });
   });
 });
 
@@ -240,5 +242,32 @@ describe('storage: warehouse photos', () => {
     await assertSucceeds(uploadBytes(ref(st('s', 'japan_ops'), 'receipts/o1/r.pdf'), img, { contentType: 'application/pdf' }));
     await assertSucceeds(getBytes(ref(st('s', 'finance'), 'receipts/o1/r.pdf')));
     await assertFails(getBytes(ref(st('s', 'order_admin'), 'receipts/o1/r.pdf')));
+  });
+});
+
+describe('phase 4 finance', () => {
+  const img = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  const st = (uid: string, role?: string) => env.authenticatedContext(uid, role ? { role } : {}).storage();
+  it('refunds: owner and finance read; other customers and writes fail', async () => {
+    await assertSucceeds(getDoc(doc(alice(), 'refunds/r1')));
+    await assertSucceeds(getDoc(doc(staff('finance'), 'refunds/r1')));
+    await assertFails(getDoc(doc(bob(), 'refunds/r1')));
+    await assertFails(getDoc(doc(staff('japan_ops'), 'refunds/r1')));
+    await assertFails(setDoc(doc(staff('finance'), 'refunds/r2'), { amountIdr: 1 }));
+  });
+  it('expenses: finance and super admin only', async () => {
+    await assertSucceeds(getDoc(doc(staff('finance'), 'expenses/e1')));
+    await assertFails(getDoc(doc(staff('order_admin'), 'expenses/e1')));
+    await assertFails(getDoc(doc(alice(), 'expenses/e1')));
+  });
+  it('refund proofs: finance uploads, owner reads, others cannot', async () => {
+    await assertSucceeds(uploadBytes(ref(st('f', 'finance'), 'refunds/o1/t.pdf'), img, { contentType: 'application/pdf' }));
+    await assertFails(uploadBytes(ref(st('s', 'order_admin'), 'refunds/o1/u.pdf'), img, { contentType: 'application/pdf' }));
+    await assertSucceeds(getBytes(ref(st('alice'), 'refunds/o1/t.pdf')));
+    await assertFails(getBytes(ref(st('bob'), 'refunds/o1/t.pdf')));
+  });
+  it('expense receipts: finance only', async () => {
+    await assertSucceeds(uploadBytes(ref(st('f', 'finance'), 'expenses/2026/n.jpg'), img, { contentType: 'image/jpeg' }));
+    await assertFails(getBytes(ref(st('s', 'order_admin'), 'expenses/2026/n.jpg')));
   });
 });

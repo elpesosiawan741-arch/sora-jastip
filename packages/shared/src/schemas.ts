@@ -370,3 +370,45 @@ export const courierSchema = z.object({
   trackingNo: optionalText(100),
   note: optionalText(500),
 });
+
+// ---------- Phase 4: finance ----------
+
+export const refundProofPathPattern = /^refunds\/[A-Za-z0-9]{6,128}\/[A-Za-z0-9._-]{1,128}$/;
+export const expenseReceiptPathPattern = /^expenses\/[0-9]{4}\/[A-Za-z0-9._-]{1,128}$/;
+
+export const refundInputSchema = z.object({
+  amountIdr: z.coerce.number().int().positive().max(10_000_000_000),
+  reason: text(500).pipe(z.string().min(3, 'Alasan refund wajib diisi')),
+  paidAt: isoDate,
+  bankName: optionalText(60),
+  accountName: optionalText(100),
+  accountNumber: optionalText(60),
+  proofPath: z.string().regex(refundProofPathPattern).or(z.literal('')).default(''),
+  note: optionalText(500),
+});
+
+export const financeSettingsSchema = z.object({
+  expenseCategories: z
+    .array(z.object({ id: z.string().regex(/^[a-z0-9_-]{1,40}$/), label: text(60).pipe(z.string().min(1)), active: z.boolean().default(true) }))
+    .min(1)
+    .max(50),
+  /** Decision #14: when revenue is recognised. */
+  revenueRecognition: z.enum(['delivered']).default('delivered'),
+});
+export type FinanceSettings = z.output<typeof financeSettingsSchema>;
+
+export const expenseInputSchema = z.object({
+  date: isoDate,
+  categoryId: z.string().regex(/^[a-z0-9_-]{1,40}$/),
+  amountIdr: z.coerce.number().int().positive().max(10_000_000_000),
+  description: text(300).pipe(z.string().min(3, 'Isi keterangan')),
+  vendor: optionalText(100),
+  receiptPath: z.string().regex(expenseReceiptPathPattern).or(z.literal('')).default(''),
+});
+
+export const expenseVoidSchema = z.object({ reason: text(500).pipe(z.string().min(5, 'Alasan wajib diisi')) });
+
+export const periodSchema = z.object({
+  from: isoDate,
+  to: isoDate,
+});

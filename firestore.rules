@@ -78,6 +78,17 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Phase 4.
+    match /refunds/{id} {
+      allow read: if role() in ['super_admin', 'finance', 'order_admin'] || (signedIn() && resource.data.customerId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /expenses/{id} {
+      allow read: if canReadLedger();
+      allow write: if false;
+    }
+
     match /aiEstimates/{id} {
       allow read, write: if false;
     }

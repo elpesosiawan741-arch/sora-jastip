@@ -49,6 +49,9 @@ export interface OrderDoc {
   shipmentId?: string | null;
   shipmentCode?: string | null;
   courier?: { courier: string; trackingNo: string; at: IsoDate } | null;
+  /** Phase 4 */
+  refundedIdr?: number;
+  deliveredAt?: IsoDate | null;
 }
 
 export interface CargoActual {
@@ -134,7 +137,8 @@ export interface OrderEventDoc {
     | 'extra_charge_rejected'
     | 'extra_charge_waived'
     | 'shipment_update'
-    | 'courier_updated';
+    | 'courier_updated'
+    | 'refund_paid';
   from: OrderStatus | null;
   to: OrderStatus | null;
   note: string;
