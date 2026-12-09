@@ -11,7 +11,7 @@ Platform jasa titip belanja Jepang ke Indonesia: website pelanggan, dashboard ad
 | Kode browser bersama (Firebase, API client, komponen UI) | `packages/client` | React, Firebase JS SDK | dipakai web & admin |
 | Database, login, file | `firestore.rules`, `storage.rules` | Firebase Firestore, Auth, Storage | Firebase |
 
-Dokumen lain: [struktur database](docs/DATABASE.md), [log pengembangan](docs/DEVLOG.md), [laporan Fase 1](docs/PHASE-1-REPORT.md), [backup](deploy/backup.md).
+Dokumen lain: [keputusan bisnis](docs/DECISIONS.md), [struktur database](docs/DATABASE.md), [log pengembangan](docs/DEVLOG.md), [laporan Fase 1](docs/PHASE-1-REPORT.md), [backup](deploy/backup.md).
 
 ## Prasyarat
 

@@ -20,7 +20,7 @@ const INITIAL = {
       { minIdr: 2_000_001, markupPercent: 10 },
     ],
     minMarkupIdr: 50_000,
-    tierBasis: 'line', // pending business decision #2
+    tierBasis: 'unit', // decision #2 (2026-12-09): per unit
     categoryRules: [],
     roundingIdr: 1, // pending business decision #10
   }),
@@ -37,7 +37,7 @@ const INITIAL = {
     businessName: 'Sora Jastip',
     whatsappNumber: process.env.SEED_WHATSAPP ?? '6281200000000', // placeholder: replace in dashboard
     supportEmail: '',
-    paymentPolicy: 'full_upfront', // pending business decision #1
+    paymentPolicy: 'full_upfront', // decision #1 (2026-12-09)
     paymentMethods: [],
   }),
 };
