@@ -1,0 +1,31 @@
+/* Shared design tokens for both apps. Imported after `@import "tailwindcss"`. */
+@theme {
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --color-brand-50: #eef6ff;
+  --color-brand-100: #d9eaff;
+  --color-brand-200: #bcdaff;
+  --color-brand-300: #8ec3ff;
+  --color-brand-400: #59a1fd;
+  --color-brand-500: #337df9;
+  --color-brand-600: #1d5eee;
+  --color-brand-700: #1648c8;
+  --color-brand-800: #183ea2;
+  --color-brand-900: #193880;
+  --color-brand-950: #11234e;
+
+  --color-ink-50: #f7f8fa;
+  --color-ink-100: #eef0f4;
+  --color-ink-200: #dde1e8;
+  --color-ink-300: #c2c8d3;
+  --color-ink-400: #98a1b2;
+  --color-ink-500: #6b7487;
+  --color-ink-600: #535b6d;
+  --color-ink-700: #424959;
+  --color-ink-800: #2b3140;
+  --color-ink-900: #171b26;
+
+  --color-sakura-50: #fdf2f6;
+  --color-sakura-100: #fce7ef;
+  --color-sakura-500: #e5568c;
+}

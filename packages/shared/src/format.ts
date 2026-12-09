@@ -1,12 +1,11 @@
 const idr = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
-const jpy = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY', maximumFractionDigits: 0 });
 
 export function formatIdr(n: number): string {
   return idr.format(n);
 }
 
 export function formatJpy(n: number): string {
-  return jpy.format(n);
+  return `¥${Math.round(n).toLocaleString('id-ID')}`;
 }
 
 export function formatDateTime(iso: string | Date | null | undefined): string {

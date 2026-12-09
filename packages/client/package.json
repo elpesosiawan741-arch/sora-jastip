@@ -1,0 +1,28 @@
+{
+  "name": "@sora/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared browser code for the customer web and admin apps: Firebase client, API client, auth context, UI components.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@sora/shared": "0.1.0"
+  },
+  "peerDependencies": {
+    "firebase": "^12.0.0",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "firebase": "^12.19.0",
+    "react": "^19.1.0",
+    "vite": "^8.0.0"
+  }
+}

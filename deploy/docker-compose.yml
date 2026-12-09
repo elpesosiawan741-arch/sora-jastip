@@ -1,0 +1,36 @@
+# Production API on a VPS: Caddy (automatic HTTPS) in front of the Express API.
+#   1. Point DNS api.<your-domain> to the VPS.
+#   2. Put the Firebase service account JSON at deploy/secrets/service-account.json (never commit it).
+#   3. Copy deploy/api.env.example to deploy/api.env and fill it in.
+#   4. docker compose -f deploy/docker-compose.yml up -d --build
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    env_file: api.env
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/service-account.json
+      PORT: "3000"
+      TRUST_PROXY: "1"
+    volumes:
+      - ./secrets/service-account.json:/run/secrets/service-account.json:ro
+    expose:
+      - "3000"
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    env_file: api.env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+volumes:
+  caddy_data:
+  caddy_config:
