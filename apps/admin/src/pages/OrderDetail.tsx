@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
-import { collection, doc, orderBy, query } from 'firebase/firestore';
+import { collection, doc, orderBy, query, where } from 'firebase/firestore';
 import {
   Alert,
   Button,
@@ -35,9 +35,13 @@ import {
   type OrderDoc,
   type OrderEventDoc,
   type OrderItemDoc,
+  type PaymentDoc,
   type PricingSettings,
+  WORKFLOW_STATUSES,
 } from '@sora/shared';
 import { StorageImage } from '../components/StorageImage';
+import { QuotationSection } from '../components/QuotationSection';
+import { PaymentCard } from '../components/PaymentCard';
 import { useApi } from '../useApi';
 
 export function OrderDetailPage() {
@@ -93,6 +97,10 @@ export function OrderDetailPage() {
 
       {hasPermission(role, 'orders.status') && <StatusChanger order={o} />}
 
+      {(o.currentQuotationId || o.status === 'under_review') && <QuotationSection order={o} />}
+
+      {hasPermission(role, 'payments.read') && o.currentQuotationId && <OrderPayments order={o} />}
+
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Produk ({items.data.length})</h2>
         {items.error && <Alert tone="error">{items.error}</Alert>}
@@ -106,8 +114,34 @@ export function OrderDetailPage() {
   );
 }
 
+function OrderPayments({ order }: { order: OrderDoc & { id: string } }) {
+  const payments = useCollection<PaymentDoc>(query(collection(fb().db, 'payments'), where('orderId', '==', order.id), orderBy('createdAt', 'desc')), [order.id]);
+  return (
+    <Card>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold">Pembayaran</h2>
+        <p className="text-sm text-ink-600">
+          Terbayar {formatIdr(order.paidIdr ?? 0)} dari {formatIdr(order.dueNowIdr ?? 0)}
+          {(order.overpaidIdr ?? 0) > 0 && <span className="text-amber-700"> · lebih bayar {formatIdr(order.overpaidIdr ?? 0)}</span>}
+        </p>
+      </div>
+      {payments.error && <Alert tone="error" className="mt-3">{payments.error}</Alert>}
+      {payments.data.length === 0 ? (
+        <p className="mt-3 text-sm text-ink-500">Belum ada bukti pembayaran.</p>
+      ) : (
+        <div className="mt-3 space-y-3">
+          {payments.data.map((p) => (
+            <PaymentCard key={p.id} p={p} />
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function StatusChanger({ order }: { order: OrderDoc & { id: string } }) {
-  const options = ORDER_TRANSITIONS[order.status];
+  // Quotation/payment statuses move through their own workflow, never via this form.
+  const options = order.status === 'payment_verification' ? [] : ORDER_TRANSITIONS[order.status].filter((s) => !WORKFLOW_STATUSES.includes(s));
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
   const [visible, setVisible] = useState(true);
@@ -329,6 +363,15 @@ function toForm(item: OrderItemDoc) {
   };
 }
 
+const EVENT_LABELS: Partial<Record<OrderEventDoc['type'], string>> = {
+  quotation_sent: 'Penawaran dikirim',
+  quotation_accepted: 'Penawaran disetujui',
+  quotation_returned: 'Penawaran ditolak/kedaluwarsa',
+  payment_submitted: 'Bukti bayar masuk',
+  payment_verified: 'Pembayaran diverifikasi',
+  payment_rejected: 'Pembayaran ditolak',
+};
+
 function EventLog({ orderId, events }: { orderId: string; events: (OrderEventDoc & { id: string })[] }) {
   const [note, setNote] = useState('');
   const [visible, setVisible] = useState(false);
@@ -372,6 +415,7 @@ function EventLog({ orderId, events }: { orderId: string; events: (OrderEventDoc
                 {ev.type === 'status_changed' && `${ev.from ? ORDER_STATUS_LABELS[ev.from] : ''} → ${ev.to ? ORDER_STATUS_LABELS[ev.to] : ''}`}
                 {ev.type === 'item_updated' && 'Produk diperbarui'}
                 {ev.type === 'note' && 'Catatan'}
+                {EVENT_LABELS[ev.type] && `${EVENT_LABELS[ev.type]}${ev.to ? ` → ${ORDER_STATUS_LABELS[ev.to]}` : ''}`}
                 {!ev.visibleToCustomer && <span className="ml-2 rounded bg-ink-100 px-1.5 py-0.5 text-xs font-normal text-ink-600">internal</span>}
               </p>
               {ev.note && <p className="text-ink-700">{ev.note}</p>}

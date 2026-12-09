@@ -29,6 +29,7 @@ import {
 } from '@sora/shared';
 import { StorageImage } from '../components/StorageImage';
 import { usePublicSettings } from '../usePublicSettings';
+import { QuotationPanel } from '../components/QuotationPanel';
 
 /** Customer-facing progress milestones (subset of statuses). */
 const MILESTONES = [
@@ -154,6 +155,8 @@ export function OrderDetailPage() {
       {(o.status === 'new_request' || o.status === 'under_review') && (
         <Alert>Penawaran harga akan muncul di sini setelah tim kami selesai meninjau produk Anda.</Alert>
       )}
+
+      {o.currentQuotationId && <QuotationPanel order={o} />}
 
       <section>
         <h2 className="mb-3 text-lg font-semibold">Produk ({o.itemCount})</h2>

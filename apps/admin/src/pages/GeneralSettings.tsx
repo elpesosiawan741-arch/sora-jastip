@@ -18,6 +18,7 @@ interface General {
   businessName: string;
   whatsappNumber: string;
   supportEmail: string;
+  customerSiteUrl: string;
   paymentPolicy: PaymentPolicy;
   paymentMethods: PaymentMethod[];
 }
@@ -49,7 +50,10 @@ export function GeneralSettingsPage() {
         <Field label="Nama bisnis"><Input value={v.businessName} onChange={(e) => set('businessName', e.target.value)} /></Field>
         <Field label="Nomor WhatsApp bisnis" hint="Format 62812xxxx atau 0812xxxx"><Input value={v.whatsappNumber} onChange={(e) => set('whatsappNumber', e.target.value)} /></Field>
         <Field label="Email dukungan"><Input type="email" value={v.supportEmail} onChange={(e) => set('supportEmail', e.target.value)} /></Field>
-        <Field label="Kebijakan pembayaran" hint="Keputusan bisnis no. 1. Dipakai mulai Fase 2.">
+        <Field label="URL website pelanggan" hint="Contoh https://sorajastip.com. Dipakai di link pesan WhatsApp.">
+          <Input type="url" value={v.customerSiteUrl ?? ''} onChange={(e) => set('customerSiteUrl', e.target.value)} placeholder="https://" />
+        </Field>
+        <Field label="Kebijakan pembayaran" hint="Keputusan no. 1: lunas di depan.">
           <Select value={v.paymentPolicy} onChange={(e) => set('paymentPolicy', e.target.value as PaymentPolicy)}>
             <option value="full_upfront">Lunas di depan (produk + estimasi kargo)</option>
             <option value="two_stage">Dua tahap (produk dulu, kargo setelah ditimbang)</option>

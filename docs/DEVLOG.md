@@ -21,3 +21,24 @@
   (Playwright) untuk pelanggan dan admin.
 - Bug yang ditemukan saat uji browser dan sudah diperbaiki: variabel env kosong di `.env` menimpa nilai default
   Firebase (pakai `||`, bukan `??`); format yen memakai simbol lebar penuh; baris tier melompat saat diketik.
+
+## 2026-12-09 — Fase 2: Mulai jualan
+
+- Keputusan 1–5 dari Awan diterapkan: lunas di depan, markup per unit, ongkir/pajak Jepang sebagai baris terpisah,
+  tarif kargo all-in, estimasi berat dengan AI (admin tetap mengecek).
+- `packages/shared`: `buildQuotation` (murni, semua angka dari setting), skema input penawaran/pembayaran,
+  izin baru (`quotations.create`, `quotations.adjust` khusus Super Admin, `payments.read`, `payments.verify`,
+  `ledger.read`), `WORKFLOW_STATUSES`.
+- API: buat/pratinjau penawaran dengan snapshot setting (dokumen pelanggan dan dokumen internal terpisah), revisi
+  menggantikan versi lama, setuju/tolak oleh pelanggan dengan cek kedaluwarsa, kirim bukti bayar, verifikasi/tolak
+  oleh Finance dengan entri ledger dan dukungan bayar sebagian, antrean pembayaran, estimasi berat AI
+  (Claude, model bisa diatur lewat `ANTHROPIC_MODEL`, hanya teks yang dikirim, link tidak pernah diambil).
+- Status alur penawaran/pembayaran tidak bisa diubah manual; mengembalikan order ke tinjauan membatalkan penawaran
+  terbuka; order yang sudah menerima uang tidak bisa langsung dibatalkan.
+- Web: kartu penawaran (setujui/tolak), instruksi bayar dan unggah bukti, riwayat pembayaran.
+- Admin: pembuat penawaran (biaya tambahan, tombol AI, berat/dimensi, biaya layanan, penyesuaian Super Admin,
+  pratinjau internal vs pelanggan), riwayat versi + rincian internal, pembayaran per order, halaman antrean
+  Pembayaran, tombol "Kabari pelanggan" (WhatsApp dengan link pesanan), field URL website pelanggan.
+- Tes: 38 unit, 75 tes emulator (34 API Fase 1, 22 alur Fase 2, 19 Security Rules), uji browser alur penuh.
+- Bug dari uji browser, sudah diperbaiki: jumlah transfer tidak diperbarui ke sisa tagihan setelah bayar sebagian.
+  Peringatan IPv6 dari rate limiter diperbaiki (`ipKeyGenerator`).

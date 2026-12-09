@@ -33,8 +33,13 @@ Baca: pemilik, Super Admin, Order Admin, Finance.
 | itemCount | number | |
 | customerNotes | string | |
 | createdAt, updatedAt, statusUpdatedAt | timestamp | |
+| currentQuotationId, quotationCount | string, number | penawaran aktif dan jumlah versi (Fase 2) |
+| totalIdr, dueNowIdr | number | total penawaran aktif dan yang harus dibayar sekarang |
+| paidIdr, overpaidIdr | number | jumlah terverifikasi (dari ledger) dan kelebihan bayar |
+| quotationExpiresAt | timestamp | batas berlaku penawaran aktif |
 
-Baca: pemilik dan semua staf.
+Baca: pemilik dan semua staf. Status `quotation_sent`, `awaiting_payment`, `payment_verification`,
+`payment_confirmed` hanya diubah oleh alur penawaran/pembayaran, tidak lewat form status manual.
 
 ### `orders/{orderId}/items/{itemId}`
 
@@ -94,7 +99,37 @@ Penomoran order. Tertutup untuk browser.
 | `warehouse/{orderId}/{file}` | staf, gambar ≤ 10 MB (Fase 3) | staf |
 | `receipts/{purchaseId}/{file}` | Super Admin, Japan Ops (Fase 3) | Super Admin, Japan Ops, Finance |
 
-## Rencana Fase 2–4 (belum dibuat)
+## `quotations/{id}` (Fase 2)
 
-`quotations` + `quotationInternals`, `payments`, `purchases`, `warehouseReceipts`, `shipments` + `shipmentCosts`,
-`refunds`, `expenses`, `ledger` (append-only). Lihat dokumen rencana MVP.
+Versi penawaran yang **boleh dilihat pelanggan**: per baris produk hanya harga akhir (`lineTotalIdr`), biaya
+tambahan JPY (ongkir domestik/pajak Jepang, tanpa markup), kargo (estimasi kg, kg tertagih, tarif, jumlah), biaya
+layanan, `adjustmentIdr`, `totals`, `paymentPolicy`, salinan `paymentMethods` aktif, `customerMessage`, `expiresAt`,
+`version`, `status` (`sent`, `accepted`, `rejected`, `expired`, `superseded`, `cancelled`), `rejectReason`.
+Tidak berisi kurs, markup, biaya internal, atau alasan penyesuaian. Baca: pemilik dan semua staf.
+
+## `quotationInternals/{quotationId}`
+
+Snapshot lengkap: kurs, markup per baris, `internal` (biaya & margin kargo, total markup), alasan penyesuaian,
+sumber estimasi berat (`ai`/`ai_edited`/`manual`) + `aiEstimateId`, `pricingSnapshot`/`cargoSnapshot` beserta
+nomor versinya. Hanya lewat API; biaya kargo internal disaring untuk peran tanpa `cargo.readInternal`.
+
+## `payments/{id}`
+
+Bukti bayar pelanggan: `orderId`, `quotationId`, `methodId`/`methodLabel`, `amountIdr` (dilaporkan pelanggan),
+`expectedIdr`, `paidAt`, `proofPath` (`payments/{uid}/…`), `senderName`, `note`, `status`
+(`submitted` → `verified`/`rejected`), `receivedAmountIdr` (diisi Finance), `reviewNote`, `reviewedBy/At`.
+Baca: pemilik, Super Admin, Order Admin, Finance. Tidak pernah dihapus.
+
+## `ledger/{id}` (append-only)
+
+Satu entri per dana masuk terverifikasi: `type: customer_payment`, `account: customer_advance`, `direction: in`,
+`amountIdr`, `orderId`, `paymentId`, `quotationId`, `createdBy`. Tidak pernah diubah atau dihapus; koreksi
+dibuat sebagai entri baru (Fase 3+). Baca: Super Admin, Finance.
+
+## `aiEstimates/{id}`
+
+Input (teks produk) dan output estimasi berat/ukuran dari AI, model, pemakaian token, pembuat. Hanya lewat API.
+
+## Rencana Fase 3–4 (belum dibuat)
+
+`purchases`, `warehouseReceipts`, `shipments` + `shipmentCosts`, `refunds`, `expenses`. Lihat dokumen rencana MVP.
