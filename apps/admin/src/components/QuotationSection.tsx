@@ -377,8 +377,6 @@ function QuotationBuilder({ order, onDone }: { order: OrderDoc & { id: string };
         <TextArea rows={2} value={message} maxLength={1000} onChange={(e) => setMessage(e.target.value)} />
       </Field>
 
-      {error && <Alert tone="error">{error}</Alert>}
-
       {preview && (
         <div className="space-y-3 rounded-xl bg-white p-4 ring-1 ring-ink-100">
           <p className="text-sm font-semibold">Yang dilihat pelanggan</p>
@@ -404,6 +402,8 @@ function QuotationBuilder({ order, onDone }: { order: OrderDoc & { id: string };
           Batal
         </Button>
       </div>
+      {/* Shown right under the buttons so a failed send is visible without scrolling. */}
+      {error && <Alert tone="error">{error}</Alert>}
       {!preview && <p className="text-xs text-ink-500">Hitung pratinjau dulu sebelum mengirim.</p>}
     </form>
   );
