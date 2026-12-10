@@ -11,6 +11,7 @@ import {
   type OrderDoc,
   type PaymentDoc,
   type QuotationDoc,
+  describeCargoWeight,
 } from '@sora/shared';
 
 const MAX_PROOF_MB = 5;
@@ -44,9 +45,12 @@ export function QuotationBreakdown({ q }: { q: QuotationDoc }) {
       {q.cargo && (
         <Row
           label="Ongkir Jepang → Indonesia (all-in)"
-          sub={`Estimasi ${q.cargo.estimatedWeightKg} kg, ditagih ${q.cargo.chargeableKg} kg × ${formatIdr(q.cargo.tariffPerKg)}/kg`}
+          sub={describeCargoWeight(q.cargo, `${formatIdr(q.cargo.tariffPerKg)}/kg`).summary}
           value={formatIdr(q.cargo.amountIdr)}
         />
+      )}
+      {q.cargo && describeCargoWeight(q.cargo).note && (
+        <p className="my-2 rounded-lg bg-brand-50 px-3 py-2 text-xs text-ink-700">{describeCargoWeight(q.cargo).note}</p>
       )}
       {q.serviceCharge && <Row label={q.serviceCharge.label} value={formatIdr(q.serviceCharge.amountIdr)} />}
       {q.adjustmentIdr !== 0 && <Row label={q.adjustmentIdr < 0 ? 'Potongan harga' : 'Penyesuaian'} value={formatIdr(q.adjustmentIdr)} />}

@@ -40,6 +40,7 @@ export function customerView(q: QuoteResult) {
       ? {
           estimatedWeightKg: q.cargo.estimatedWeightKg,
           dimensions: q.cargo.dimensions,
+          volumetricKg: q.cargo.volumetricKg,
           chargeableKg: q.cargo.chargeableKg,
           tariffPerKg: q.cargo.tariffPerKg,
           amountIdr: q.cargo.amountIdr,

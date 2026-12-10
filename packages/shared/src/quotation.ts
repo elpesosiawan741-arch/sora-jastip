@@ -202,3 +202,37 @@ export const PAYMENT_STATUS_LABELS: Record<PaymentStatus | 'pending', string> = 
   refunded: 'Dikembalikan',
   partially_refunded: 'Dikembalikan sebagian',
 };
+
+function kg(n: number): string {
+  return `${n.toLocaleString('id-ID', { maximumFractionDigits: 2 })} kg`;
+}
+
+export interface CargoWeightText {
+  /** One line, e.g. "Berat asli 1,75 kg · berat volume 3,46 kg (kardus 45 × 32 × 12 cm) → ditagih 4 kg × Rp 295.000/kg". */
+  summary: string;
+  /** Short explanation shown to customers when volume weight decides the charge; null otherwise. */
+  note: string | null;
+}
+
+/**
+ * Customer-facing explanation of how the cargo weight was chosen. Says plainly when the
+ * volume (box size) weight, not the scale weight, decided the charge.
+ */
+export function describeCargoWeight(
+  c: Pick<QuoteCargoLine, 'estimatedWeightKg' | 'dimensions' | 'chargeableKg'> & { volumetricKg?: number },
+  tariffText?: string,
+): CargoWeightText {
+  const volumetricKg = c.volumetricKg ?? 0;
+  const byVolume = c.dimensions != null && volumetricKg > c.estimatedWeightKg;
+  const box = c.dimensions ? ` (kardus ${c.dimensions.lengthCm} × ${c.dimensions.widthCm} × ${c.dimensions.heightCm} cm)` : '';
+  const tail = `ditagih ${kg(c.chargeableKg)}${tariffText ? ` × ${tariffText}` : ''}`;
+  if (byVolume) {
+    return {
+      summary: `Berat asli ${kg(c.estimatedWeightKg)} · berat volume ${kg(volumetricKg)}${box} → ${tail}`,
+      note:
+        'Ongkir kargo udara dihitung dari yang lebih besar antara berat asli dan berat volume (ukuran kardus), lalu dibulatkan ke atas per kg. ' +
+        'Barang ini ringan tapi kardusnya cukup besar, jadi yang dipakai berat volume.',
+    };
+  }
+  return { summary: `Estimasi berat ${kg(c.estimatedWeightKg)}${box} → ${tail} (dibulatkan ke atas)`, note: null };
+}

@@ -10,6 +10,7 @@ import {
   whatsappLink,
   type OrderDoc,
   type QuotationDoc,
+  describeCargoWeight,
 } from '@sora/shared';
 
 interface Extra {
@@ -158,7 +159,7 @@ function CustomerBreakdown({ q }: { q: Pick<QuotationDoc, 'lines' | 'extras' | '
         {q.cargo && (
           <tr>
             <td className="py-1.5">
-              Kargo <span className="text-ink-500">({q.cargo.estimatedWeightKg} kg → ditagih {q.cargo.chargeableKg} kg)</span>
+              Kargo <span className="text-ink-500">({describeCargoWeight(q.cargo).summary})</span>
             </td>
             <td className="py-1.5 text-right">{formatIdr(q.cargo.amountIdr)}</td>
           </tr>

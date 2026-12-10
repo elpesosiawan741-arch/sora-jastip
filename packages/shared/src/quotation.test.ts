@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildQuotation, type QuoteInput } from './quotation';
+import { buildQuotation, describeCargoWeight, type QuoteInput } from './quotation';
 import type { CargoSettings, PricingSettings } from './pricing';
 import { quotationInputSchema } from './schemas';
 
@@ -96,5 +96,21 @@ describe('quotationInputSchema', () => {
   it('requires a reason for adjustments', () => {
     expect(quotationInputSchema.safeParse({ adjustment: { amountIdr: 1000, reason: '' } }).success).toBe(false);
     expect(quotationInputSchema.parse({}).extras).toEqual([]);
+  });
+});
+
+describe('describeCargoWeight', () => {
+  it('explains volume weight when it decides the charge', () => {
+    const t = describeCargoWeight(
+      { estimatedWeightKg: 1.75, dimensions: { lengthCm: 45, widthCm: 32, heightCm: 12 }, volumetricKg: 3.456, chargeableKg: 4 },
+      'Rp 295.000/kg',
+    );
+    expect(t.summary).toBe('Berat asli 1,75 kg · berat volume 3,46 kg (kardus 45 × 32 × 12 cm) → ditagih 4 kg × Rp 295.000/kg');
+    expect(t.note).toMatch(/berat volume/);
+  });
+  it('uses plain wording when actual weight decides', () => {
+    const t = describeCargoWeight({ estimatedWeightKg: 2.1, dimensions: null, volumetricKg: 0, chargeableKg: 3 });
+    expect(t.summary).toBe('Estimasi berat 2,1 kg → ditagih 3 kg (dibulatkan ke atas)');
+    expect(t.note).toBeNull();
   });
 });

@@ -177,7 +177,7 @@ export interface QuotationDoc {
   status: QuotationStatus;
   lines: { itemId: string; position: number; name: string; quantity: number; priceJpy: number; lineTotalIdr: number }[];
   extras: { label: string; amountJpy: number; amountIdr: number }[];
-  cargo: { estimatedWeightKg: number; dimensions: Dimensions | null; chargeableKg: number; tariffPerKg: number; amountIdr: number } | null;
+  cargo: { estimatedWeightKg: number; dimensions: Dimensions | null; volumetricKg?: number; chargeableKg: number; tariffPerKg: number; amountIdr: number } | null;
   serviceCharge: { label: string; amountIdr: number } | null;
   adjustmentIdr: number;
   totals: {
