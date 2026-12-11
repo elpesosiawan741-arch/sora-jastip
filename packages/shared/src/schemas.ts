@@ -8,8 +8,8 @@ export function cleanText(value: string): string {
   return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim();
 }
 
-const text = (max: number) => z.string().max(max * 2).transform(cleanText).pipe(z.string().max(max));
-const optionalText = (max: number) =>
+export const text = (max: number) => z.string().max(max * 2).transform(cleanText).pipe(z.string().max(max));
+export const optionalText = (max: number) =>
   z
     .string()
     .max(max * 2)

@@ -16,6 +16,7 @@ import type { AuthUser } from '../middleware/auth';
 import { writeAudit } from './audit';
 import { cancelOpenQuotation } from './quotations';
 import { checkManualOperationalMove } from './operations';
+import { prepareStockRelease } from './products';
 
 type CreateOrder = z.output<typeof createOrderSchema>;
 
@@ -28,7 +29,7 @@ export function jakartaYYMM(now = new Date()): string {
 }
 
 /** Allocates the next order number inside a transaction: SJ-YYMM-0001. */
-async function nextOrderNo(tx: Transaction): Promise<string> {
+export async function nextOrderNo(tx: Transaction): Promise<string> {
   const yymm = jakartaYYMM();
   const ref = db().collection('counters').doc(`orders_${yymm}`);
   const snap = await tx.get(ref);
@@ -133,7 +134,8 @@ export async function changeOrderStatus(
 
     if (opts.asCustomer) {
       if (order.customerId !== actor.uid) throw notFound('Order tidak ditemukan');
-      if (to !== 'cancelled' || !CUSTOMER_CANCELLABLE.includes(from)) {
+      const unpaidShopOrder = order.source === 'store' && from === 'awaiting_payment';
+      if (to !== 'cancelled' || !(CUSTOMER_CANCELLABLE.includes(from) || unpaidShopOrder)) {
         throw conflict('Order ini tidak bisa dibatalkan sendiri. Hubungi admin lewat WhatsApp.');
       }
     }
@@ -158,10 +160,18 @@ export async function changeOrderStatus(
     if (!opts.asCustomer) await checkManualOperationalMove(tx, orderId, order, to);
     const leavesQuote = from === 'quotation_sent' || from === 'awaiting_payment';
     const cancelQuote = leavesQuote ? await cancelOpenQuotation(tx, order) : () => undefined;
+    const releaseStock = to === 'cancelled' && from === 'awaiting_payment' ? await prepareStockRelease(tx, order) : null;
 
     const now = FieldValue.serverTimestamp();
     cancelQuote();
-    tx.update(orderRef, { status: to, statusUpdatedAt: now, updatedAt: now, ...(to === 'delivered' ? { deliveredAt: now } : {}) });
+    const released = releaseStock ? releaseStock() : false;
+    tx.update(orderRef, {
+      status: to,
+      statusUpdatedAt: now,
+      updatedAt: now,
+      ...(to === 'delivered' ? { deliveredAt: now } : {}),
+      ...(released ? { stockReleased: true } : {}),
+    });
     tx.set(orderRef.collection('events').doc(), {
       customerId: order.customerId,
       type: 'status_changed',

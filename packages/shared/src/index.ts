@@ -7,3 +7,4 @@ export * from './format';
 export * from './quotation';
 export * from './finance';
 export * from './legal';
+export * from './store';

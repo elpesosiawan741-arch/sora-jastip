@@ -56,6 +56,9 @@ export const PERMISSIONS = {
   'reports.read': ['finance'],
   /** Waive a cargo extra charge. */
   'charges.waive': [],
+  /** Storefront catalog (Toko): import, edit, publish products. */
+  'products.read': ['order_admin', 'japan_ops'],
+  'products.write': ['order_admin'],
   'settings.edit': [],
   'users.manage': [],
   'audit.read': [],

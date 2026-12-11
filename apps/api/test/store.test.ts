@@ -1,0 +1,283 @@
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { db } from '../src/firebase';
+import { setProductAi } from '../src/services/productAi';
+import { parseProductHtml, rakutenItemCode, setProductFetcher } from '../src/services/productFetch';
+import { app, bearer, createUser, resetEmulators, seed, setPaymentMethods, type TestUser } from './helpers';
+
+let customer: TestUser;
+let orderAdmin: TestUser;
+let japanOps: TestUser;
+let finance: TestUser;
+let superAdmin: TestUser;
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+let pageCalls = 0;
+let aiCalls = 0;
+
+beforeAll(async () => {
+  await resetEmulators();
+  await seed();
+  await setPaymentMethods();
+  [customer, orderAdmin, japanOps, finance, superAdmin] = await Promise.all([
+    createUser('shopper@example.com'),
+    createUser('catalog@example.com', 'order_admin'),
+    createUser('japan3@example.com', 'japan_ops'),
+    createUser('finance3@example.com', 'finance'),
+    createUser('owner3@example.com', 'super_admin'),
+  ]);
+  await request(app).put('/api/v1/me/profile').set(bearer(customer)).send({ name: 'Pembeli', whatsapp: '081234567890' }).expect(200);
+
+  setProductFetcher({
+    async page(url) {
+      pageCalls++;
+      if (url.includes('broken')) throw new Error('down');
+      return {
+        name: '東京ばな奈 8個入',
+        description: 'バナナカスタード',
+        priceJpy: 1200,
+        imageUrls: ['https://image.example.jp/a.png'],
+        storeName: 'Tokyo Banana Shop',
+        available: true,
+        shippingIncluded: false,
+        via: 'page',
+      };
+    },
+    async image() {
+      return { data: PNG, contentType: 'image/png' };
+    },
+  });
+  setProductAi(async (input) => {
+    aiCalls++;
+    return {
+      model: 'fake',
+      usage: null,
+      result: {
+        nameId: input.originalName ? 'Tokyo Banana isi 8' : 'Gantungan kunci Daiso',
+        descriptionId: 'Kue bolu isi krim pisang khas Tokyo.',
+        shopCategory: 'snack',
+        unitWeightKg: 0.3,
+        priceJpy: input.originalName ? null : 110,
+        prohibitedRisk: 'none',
+        prohibitedNote: '',
+        confidence: 'medium',
+        notes: 'Cek berat kardus.',
+      },
+    };
+  });
+});
+
+afterAll(() => {
+  setProductFetcher(null);
+  setProductAi(null);
+});
+
+describe('HTML parsing', () => {
+  it('reads JSON-LD Product data, falling back to Open Graph', () => {
+    const html = `<html><head><title>T</title>
+      <meta property="og:title" content="OG name &amp; co">
+      <meta property="og:image" content="/img/og.jpg">
+      <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Product","name":"LD name","image":["https://x.jp/1.jpg"],"offers":{"@type":"Offer","price":"1,980","priceCurrency":"JPY","availability":"https://schema.org/InStock"}}]}</script>
+      </head></html>`;
+    const r = parseProductHtml(html, 'https://shop.example.jp/item/1');
+    expect(r.name).toBe('LD name');
+    expect(r.priceJpy).toBe(1980);
+    expect(r.available).toBe(true);
+    expect(r.imageUrls).toEqual(['https://x.jp/1.jpg', 'https://shop.example.jp/img/og.jpg']);
+    const og = parseProductHtml('<meta property="og:title" content="Only OG"><meta property="product:price:amount" content="500">', 'https://a.jp/');
+    expect(og).toMatchObject({ name: 'Only OG', priceJpy: 500 });
+  });
+
+  it('builds Rakuten item codes from item URLs', () => {
+    expect(rakutenItemCode('https://item.rakuten.co.jp/tokyobanana/10000001/')).toBe('tokyobanana:10000001');
+    expect(rakutenItemCode('https://search.rakuten.co.jp/search/mall/x')).toBeNull();
+  });
+});
+
+describe('admin catalog', () => {
+  let productId = '';
+
+  it('only allowlisted shops can be imported, and only by catalog staff', async () => {
+    await request(app).post('/api/v1/admin/products/import').set(bearer(orderAdmin)).send({ url: 'http://169.254.169.254/' }).expect(400);
+    await request(app).post('/api/v1/admin/products/import').set(bearer(orderAdmin)).send({ url: 'https://evil.example.com/x' }).expect(400);
+    await request(app).post('/api/v1/admin/products/import').set(bearer(japanOps)).send({ url: 'https://item.rakuten.co.jp/a/b/' }).expect(403);
+    await request(app).post('/api/v1/admin/products/import').set(bearer(customer)).send({ url: 'https://item.rakuten.co.jp/a/b/' }).expect(403);
+  });
+
+  it('import fills data from the store, photos into Storage, and gaps from AI', async () => {
+    const r = await request(app).post('/api/v1/admin/products/import').set(bearer(orderAdmin)).send({ url: 'https://item.rakuten.co.jp/tokyobanana/1/' }).expect(201);
+    productId = r.body.id;
+    expect(r.body).toMatchObject({
+      status: 'draft',
+      name: 'Tokyo Banana isi 8',
+      originalName: '東京ばな奈 8個入',
+      shopCategory: 'snack',
+      storeName: 'Tokyo Banana Shop',
+      sourceType: 'online',
+      fieldSources: { name: 'ai', priceJpy: 'marketplace', weightKg: 'ai', imagePaths: 'marketplace' },
+    });
+    expect(r.body.variants[0]).toMatchObject({ priceJpy: 1200, weightKg: 0.3, stock: null });
+    expect(r.body.variants[0].priceIdr).toBeGreaterThan(0);
+    expect(r.body.imagePaths).toHaveLength(1);
+    expect(r.body.imagePaths[0]).toMatch(new RegExp(`^products/${productId}/`));
+    expect(r.body.importNotes.join(' ')).toContain('ongkir domestik');
+    expect(r.body.problems).toEqual([]);
+  });
+
+  it('a page that cannot be read still gives a draft to finish by hand', async () => {
+    const r = await request(app).post('/api/v1/admin/products/import').set(bearer(orderAdmin)).send({ url: 'https://item.rakuten.co.jp/broken/1/' }).expect(201);
+    expect(r.body.importNotes[0]).toContain('tidak bisa diambil');
+    expect(r.body.problems).toContain('belum ada foto');
+    await request(app).post(`/api/v1/admin/products/${r.body.id}/status`).set(bearer(orderAdmin)).send({ status: 'published' }).expect(409);
+  });
+
+  it('staff corrections are marked manual and kept when AI runs again', async () => {
+    const r = await request(app)
+      .patch(`/api/v1/admin/products/${productId}`)
+      .set(bearer(orderAdmin))
+      .send({ name: 'Tokyo Banana Original 8 pcs', domesticShippingJpy: 0 })
+      .expect(200);
+    expect(r.body.fieldSources.name).toBe('manual');
+    const again = await request(app).post(`/api/v1/admin/products/${productId}/ai`).set(bearer(orderAdmin)).expect(200);
+    expect(again.body.name).toBe('Tokyo Banana Original 8 pcs');
+  });
+
+  it('offline product: empty draft, photo, then AI fills name, price and weight', async () => {
+    const r = await request(app).post('/api/v1/admin/products').set(bearer(orderAdmin)).send({ storeName: 'Daiso' }).expect(201);
+    const id = r.body.id as string;
+    expect(r.body.sourceType).toBe('offline');
+    await request(app).patch(`/api/v1/admin/products/${id}`).set(bearer(orderAdmin)).send({ imagePaths: [`products/other/x.jpg`] }).expect(400);
+    const path = `products/${id}/foto.png`;
+    const { storageBucket } = await import('../src/firebase');
+    await storageBucket().file(path).save(PNG, { contentType: 'image/png', resumable: false });
+    await request(app).patch(`/api/v1/admin/products/${id}`).set(bearer(orderAdmin)).send({ imagePaths: [path] }).expect(200);
+    const ai = await request(app).post(`/api/v1/admin/products/${id}/ai`).set(bearer(orderAdmin)).expect(200);
+    expect(ai.body).toMatchObject({ name: 'Gantungan kunci Daiso', fieldSources: { name: 'ai', priceJpy: 'ai', weightKg: 'ai' } });
+    expect(ai.body.variants[0]).toMatchObject({ priceJpy: 110, weightKg: 0.3 });
+  });
+
+  it('drafts are not in the shop; publishing lists them', async () => {
+    let list = await request(app).get('/api/v1/store/products').expect(200);
+    expect(list.body.products).toHaveLength(0);
+    await request(app).post(`/api/v1/admin/products/${productId}/status`).set(bearer(orderAdmin)).send({ status: 'published' }).expect(200);
+    list = await request(app).get('/api/v1/store/products').expect(200);
+    expect(list.body.products).toHaveLength(1);
+    expect(list.body.categories).toEqual(['snack']);
+    const card = list.body.products[0];
+    expect(card).toMatchObject({ id: productId, name: 'Tokyo Banana Original 8 pcs', soldOut: false });
+    // never leak internal fields
+    const raw = JSON.stringify(list.body);
+    expect(raw).not.toContain('priceJpy');
+    expect(raw).not.toContain('rakuten');
+    const detail = await request(app).get(`/api/v1/store/products/${card.slug}`).expect(200);
+    expect(detail.body.variants[0]).toMatchObject({ id: 'std', available: true, stockLeft: null });
+    expect(JSON.stringify(detail.body)).not.toContain('priceJpy');
+    expect(JSON.stringify(detail.body)).not.toContain('adminNotes');
+  });
+
+  it('japan ops can read the catalog (source links) but not edit', async () => {
+    await request(app).get(`/api/v1/admin/products/${productId}`).set(bearer(japanOps)).expect(200);
+    await request(app).patch(`/api/v1/admin/products/${productId}`).set(bearer(japanOps)).send({ name: 'x' }).expect(403);
+    await request(app).get('/api/v1/admin/products').set(bearer(finance)).expect(403);
+  });
+});
+
+describe('cart and checkout', () => {
+  let productId = '';
+  let slug = '';
+
+  beforeAll(async () => {
+    const r = await request(app).post('/api/v1/admin/products/import').set(bearer(orderAdmin)).send({ url: 'https://jp.mercari.com/item/m1' }).expect(201);
+    productId = r.body.id;
+    await request(app)
+      .patch(`/api/v1/admin/products/${productId}`)
+      .set(bearer(orderAdmin))
+      .send({ variants: [{ id: 'std', label: 'Bekas, kondisi bagus', priceJpy: 3000, weightKg: 0.5, stock: 1 }] })
+      .expect(200);
+    const p = await request(app).post(`/api/v1/admin/products/${productId}/status`).set(bearer(orderAdmin)).send({ status: 'published' }).expect(200);
+    slug = p.body.slug;
+  });
+
+  it('quotes a cart without login, with the cargo minimum as its own amount', async () => {
+    const r = await request(app).post('/api/v1/store/quote').send({ items: [{ productId, variantId: 'std', quantity: 1 }] }).expect(200);
+    expect(r.body.totalWeightKg).toBe(0.5);
+    expect(r.body.chargeableKg).toBe(1);
+    expect(r.body.cargoAdjustmentIdr).toBe(147_500); // 0.5 kg more × Rp295.000
+    expect(r.body.totalIdr).toBe(r.body.listedTotalIdr + r.body.cargoAdjustmentIdr);
+    const tooMany = await request(app).post('/api/v1/store/quote').send({ items: [{ productId, variantId: 'std', quantity: 2 }] }).expect(200);
+    expect(tooMany.body.problems[0].message).toBe('Stok tinggal 1');
+  });
+
+  it('checkout needs login, a customer account and the price the shopper saw', async () => {
+    const items = [{ productId, variantId: 'std', quantity: 1 }];
+    await request(app).post('/api/v1/store/checkout').send({ items }).expect(401);
+    await request(app).post('/api/v1/store/checkout').set(bearer(orderAdmin)).send({ items }).expect(403);
+    await request(app).post('/api/v1/store/checkout').set(bearer(customer)).send({ items, expectedTotalIdr: 1 }).expect(409);
+  });
+
+  let orderId = '';
+  it('creates an order waiting for payment with an accepted quotation, and reserves stock', async () => {
+    const quote = await request(app).post('/api/v1/store/quote').send({ items: [{ productId, variantId: 'std', quantity: 1 }] }).expect(200);
+    const r = await request(app)
+      .post('/api/v1/store/checkout')
+      .set(bearer(customer))
+      .send({ items: [{ productId, variantId: 'std', quantity: 1 }], expectedTotalIdr: quote.body.totalIdr })
+      .expect(201);
+    orderId = r.body.id;
+    expect(r.body.totalIdr).toBe(quote.body.totalIdr);
+    const order = (await db().collection('orders').doc(orderId).get()).data()!;
+    expect(order).toMatchObject({ source: 'store', status: 'awaiting_payment', totalIdr: quote.body.totalIdr, paidIdr: 0 });
+    const q = (await db().collection('quotations').doc(order.currentQuotationId).get()).data()!;
+    expect(q.status).toBe('accepted');
+    expect(q.cargo.chargeableKg).toBe(1);
+    const items = await db().collection('orders').doc(orderId).collection('items').get();
+    expect(items.docs[0]!.data()).toMatchObject({ priceJpy: 3000, productId, productStatus: 'waiting_for_purchase', url: 'https://jp.mercari.com/item/m1' });
+    expect(q.lines[0].itemId).toBe(items.docs[0]!.id);
+    // the one-off item is now sold out
+    const detail = await request(app).get(`/api/v1/store/products/${slug}`).expect(200);
+    expect(detail.body.soldOut).toBe(true);
+    await request(app).post('/api/v1/store/checkout').set(bearer(customer)).send({ items: [{ productId, variantId: 'std', quantity: 1 }] }).expect(409);
+  });
+
+  it('payment then follows the normal flow', async () => {
+    const order = (await db().collection('orders').doc(orderId).get()).data()!;
+    await request(app)
+      .post(`/api/v1/orders/${orderId}/payments`)
+      .set(bearer(customer))
+      .send({ quotationId: order.currentQuotationId, methodId: 'bca', amountIdr: order.totalIdr, paidAt: new Date().toISOString(), proofPath: `payments/${customer.uid}/bukti.jpg` })
+      .expect(201);
+    expect((await db().collection('orders').doc(orderId).get()).data()!.status).toBe('payment_verification');
+  });
+
+  it('cancelling an unpaid shop order puts the stock back', async () => {
+    // second product, limited stock 2
+    const r = await request(app).post('/api/v1/admin/products/import').set(bearer(orderAdmin)).send({ url: 'https://jp.mercari.com/item/m2' }).expect(201);
+    const pid = r.body.id;
+    await request(app).patch(`/api/v1/admin/products/${pid}`).set(bearer(orderAdmin)).send({ variants: [{ id: 'std', label: 'Baru', priceJpy: 500, weightKg: 0.2, stock: 2 }] }).expect(200);
+    await request(app).post(`/api/v1/admin/products/${pid}/status`).set(bearer(orderAdmin)).send({ status: 'published' }).expect(200);
+    const c = await request(app).post('/api/v1/store/checkout').set(bearer(customer)).send({ items: [{ productId: pid, variantId: 'std', quantity: 2 }] }).expect(201);
+    expect((await db().collection('products').doc(pid).get()).data()!).toMatchObject({ status: 'sold_out' });
+    await request(app).post(`/api/v1/orders/${c.body.id}/cancel`).set(bearer(customer)).send({}).expect(200);
+    const p = (await db().collection('products').doc(pid).get()).data()!;
+    expect(p.status).toBe('published');
+    expect(p.variants[0].stock).toBe(2);
+    const order = (await db().collection('orders').doc(c.body.id).get()).data()!;
+    expect(order).toMatchObject({ status: 'cancelled', stockReleased: true });
+    const q = (await db().collection('quotations').doc(order.currentQuotationId).get()).data()!;
+    expect(q.status).toBe('cancelled');
+  });
+
+  it('super admin can archive; archived products disappear from the shop', async () => {
+    await request(app).post(`/api/v1/admin/products/${productId}/status`).set(bearer(superAdmin)).send({ status: 'archived' }).expect(200);
+    await request(app).get(`/api/v1/store/products/${slug}`).expect(404);
+  });
+
+  it('import and AI were called through the fakes only', () => {
+    expect(pageCalls).toBeGreaterThan(0);
+    expect(aiCalls).toBeGreaterThan(0);
+  });
+});

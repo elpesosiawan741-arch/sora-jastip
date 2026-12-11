@@ -1,0 +1,742 @@
+/**
+ * Storefront products: admin import/edit/publish, public catalog, cart quote and checkout.
+ * Product documents hold internal data (JPY price, source link, notes), so browsers never read them directly:
+ * the public endpoints below return only customer-safe fields with prices computed from current settings.
+ */
+import { randomUUID } from 'node:crypto';
+import { FieldValue, Timestamp, type DocumentSnapshot } from 'firebase-admin/firestore';
+import {
+  productSlug,
+  SHOP_CATEGORIES,
+  storeQuote,
+  storeUnitPrice,
+  TRACKED_PRODUCT_FIELDS,
+  type CargoSettings,
+  type CartLine,
+  type FieldSource,
+  type OrderStatus,
+  type PricingSettings,
+  type ProductListingStatus,
+  type ProductVariant,
+  type ShopCategory,
+  type StoreProductCard,
+  type StoreProductDetail,
+  type StoreQuoteView,
+  type productUpdateSchema,
+  type storeCheckoutSchema,
+} from '@sora/shared';
+import type { z } from 'zod';
+import { db, storageBucket } from '../firebase';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../http';
+import type { AuthUser } from '../middleware/auth';
+import { writeAudit } from './audit';
+import { guessMarketplace, nextOrderNo } from './orders';
+import { AI_IMAGE_TYPES, getProductAi, type ProductAiResult } from './productAi';
+import { FetchError, productFetcher, type FetchedImage, type FetchedProduct } from './productFetch';
+import { customerView } from './quotations';
+import { toJson } from './serialize';
+import { getCargo, getGeneral, getPricing } from './settings';
+
+type ProductUpdate = z.output<typeof productUpdateSchema>;
+type Checkout = z.output<typeof storeCheckoutSchema>;
+
+export interface ProductDoc {
+  name: string;
+  originalName: string;
+  slug: string;
+  description: string;
+  shopCategory: ShopCategory;
+  category: string;
+  storeName: string;
+  sourceUrl: string | null;
+  sourceType: 'online' | 'offline';
+  domesticShippingJpy: number;
+  imagePaths: string[];
+  variants: ProductVariant[];
+  adminNotes: string;
+  featured: boolean;
+  status: ProductListingStatus;
+  fieldSources: Partial<Record<(typeof TRACKED_PRODUCT_FIELDS)[number], FieldSource>>;
+  ai: (Pick<ProductAiResult, 'prohibitedRisk' | 'prohibitedNote' | 'confidence' | 'notes'> & { model: string }) | null;
+  importId: string | null;
+  importNotes: string[];
+  lastCheckedAt: Timestamp | FieldValue | null;
+  publishedAt: Timestamp | FieldValue | null;
+  createdAt: Timestamp | FieldValue;
+  updatedAt: Timestamp | FieldValue;
+  createdBy: string;
+  updatedBy: string;
+}
+
+const products = () => db().collection('products');
+const clampKg = (n: number) => Math.min(100, Math.max(0.01, Math.round(n * 100) / 100));
+
+function emptyProduct(actor: AuthUser, id: string, patch: Partial<ProductDoc>): ProductDoc {
+  const now = FieldValue.serverTimestamp();
+  const name = patch.name ?? '';
+  return {
+    name,
+    originalName: '',
+    slug: productSlug(name, id),
+    description: '',
+    shopCategory: 'other',
+    category: '',
+    storeName: '',
+    sourceUrl: null,
+    sourceType: 'offline',
+    domesticShippingJpy: 0,
+    imagePaths: [],
+    variants: [{ id: 'std', label: 'Standar', priceJpy: 0, weightKg: 0, stock: null }],
+    adminNotes: '',
+    featured: false,
+    status: 'draft',
+    fieldSources: {},
+    ai: null,
+    importId: null,
+    importNotes: [],
+    lastCheckedAt: now,
+    publishedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    createdBy: actor.uid,
+    updatedBy: actor.uid,
+    ...patch,
+  };
+}
+
+function extFor(contentType: string) {
+  return contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : contentType === 'image/gif' ? 'gif' : 'jpg';
+}
+
+async function saveImage(productId: string, img: FetchedImage): Promise<string> {
+  const path = `products/${productId}/${randomUUID().replace(/-/g, '').slice(0, 16)}.${extFor(img.contentType)}`;
+  await storageBucket().file(path).save(img.data, { contentType: img.contentType, resumable: false, metadata: { cacheControl: 'public, max-age=86400' } });
+  return path;
+}
+
+async function loadImages(paths: string[], max = 3): Promise<FetchedImage[]> {
+  const out: FetchedImage[] = [];
+  for (const p of paths.slice(0, max)) {
+    try {
+      const file = storageBucket().file(p);
+      const [meta] = await file.getMetadata();
+      const contentType = String(meta.contentType ?? '');
+      if (!AI_IMAGE_TYPES.includes(contentType) || Number(meta.size ?? 0) > 5 * 1024 * 1024) continue;
+      const [data] = await file.download();
+      out.push({ data, contentType });
+    } catch {
+      /* missing photo: skip */
+    }
+  }
+  return out;
+}
+
+async function runAi(input: Parameters<ReturnType<typeof getProductAi>>[0]) {
+  try {
+    return await getProductAi()(input);
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    console.error('[ai] product failed', e);
+    throw new HttpError(502, 'ai_failed', 'AI sedang tidak bisa dihubungi. Coba lagi atau isi manual.');
+  }
+}
+
+/** Staff pastes a marketplace link: fetch facts + photos, let AI fill the rest, save a draft. */
+export async function importProduct(actor: AuthUser, url: string, ip?: string) {
+  const ref = products().doc();
+  const notes: string[] = [];
+  let fetched: FetchedProduct | null = null;
+  try {
+    fetched = await productFetcher().page(url);
+  } catch (e) {
+    notes.push(`Data dari halaman toko tidak bisa diambil (${e instanceof FetchError ? e.message : 'koneksi gagal'}). Lengkapi manual atau dengan AI.`);
+  }
+
+  const images: FetchedImage[] = [];
+  const imagePaths: string[] = [];
+  for (const src of fetched?.imageUrls ?? []) {
+    if (imagePaths.length >= 6) break;
+    try {
+      const img = await productFetcher().image(src);
+      imagePaths.push(await saveImage(ref.id, img));
+      if (AI_IMAGE_TYPES.includes(img.contentType) && img.data.length <= 5 * 1024 * 1024) images.push(img);
+    } catch {
+      /* one broken image is not fatal */
+    }
+  }
+  if (fetched && fetched.imageUrls.length > 0 && imagePaths.length === 0) notes.push('Foto dari toko tidak bisa diunduh. Upload foto manual.');
+  if (fetched?.available === false) notes.push('Toko menandai produk ini sedang habis.');
+
+  let ai: Awaited<ReturnType<typeof runAi>> | null = null;
+  try {
+    ai = await runAi({
+      url,
+      storeName: fetched?.storeName || guessMarketplace(url),
+      originalName: fetched?.name ?? '',
+      originalDescription: fetched?.description ?? '',
+      knownPriceJpy: fetched?.priceJpy ?? null,
+      images: images.slice(0, 3),
+    });
+  } catch (e) {
+    notes.push(e instanceof HttpError ? e.message : 'AI gagal dipakai.');
+  }
+
+  const src: ProductDoc['fieldSources'] = {};
+  const r = ai?.result;
+  const name = r?.nameId?.trim() || fetched?.name || '';
+  if (name) src.name = r?.nameId?.trim() ? 'ai' : 'marketplace';
+  const description = r?.descriptionId?.trim() || fetched?.description || '';
+  if (description) src.description = r?.descriptionId?.trim() ? 'ai' : 'marketplace';
+  if (r) src.shopCategory = 'ai';
+  const priceJpy = fetched?.priceJpy ?? (r?.priceJpy && r.priceJpy > 0 ? Math.round(r.priceJpy) : 0);
+  if (priceJpy) src.priceJpy = fetched?.priceJpy ? 'marketplace' : 'ai';
+  const weightKg = r ? clampKg(r.unitWeightKg) : 0;
+  if (weightKg) src.weightKg = 'ai';
+  if (imagePaths.length) src.imagePaths = 'marketplace';
+  if (fetched?.shippingIncluded === false) notes.push('Toko menulis ongkir belum termasuk (送料別): isi ongkir domestik Jepang.');
+
+  const importRef = db().collection('productImports').doc();
+  const doc = emptyProduct(actor, ref.id, {
+    name: name.slice(0, 200),
+    originalName: (fetched?.name ?? '').slice(0, 300),
+    slug: productSlug(name, ref.id),
+    description: description.slice(0, 5000),
+    shopCategory: r?.shopCategory ?? 'other',
+    storeName: (fetched?.storeName || guessMarketplace(url)).slice(0, 100),
+    sourceUrl: url,
+    sourceType: 'online',
+    imagePaths,
+    variants: [{ id: 'std', label: 'Standar', priceJpy, weightKg, stock: null }],
+    fieldSources: src,
+    ai: r ? { prohibitedRisk: r.prohibitedRisk, prohibitedNote: r.prohibitedNote, confidence: r.confidence, notes: r.notes, model: ai!.model } : null,
+    importId: importRef.id,
+    importNotes: notes,
+  });
+
+  const batch = db().batch();
+  batch.set(ref, doc);
+  batch.set(importRef, {
+    productId: ref.id,
+    url,
+    fetched: fetched ?? null,
+    ai: r ?? null,
+    aiModel: ai?.model ?? null,
+    aiUsage: ai?.usage ?? null,
+    notes,
+    createdBy: actor.uid,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  writeAudit(batch, actor, { action: 'product.import', targetType: 'product', targetId: ref.id, after: { url, name: doc.name } }, ip);
+  await batch.commit();
+  return getProductAdmin(ref.id);
+}
+
+/** Offline-store product (Daiso, Mode Off shop floor): empty draft; staff upload photos, then ask AI. */
+export async function createManualProduct(actor: AuthUser, input: { name: string; storeName: string }, ip?: string) {
+  const ref = products().doc();
+  const doc = emptyProduct(actor, ref.id, { name: input.name, storeName: input.storeName, fieldSources: input.name ? { name: 'manual' } : {} });
+  const batch = db().batch();
+  batch.set(ref, doc);
+  writeAudit(batch, actor, { action: 'product.create', targetType: 'product', targetId: ref.id, after: { name: input.name } }, ip);
+  await batch.commit();
+  return getProductAdmin(ref.id);
+}
+
+/** Runs AI on the saved photos and text; fills only fields not typed by staff. */
+export async function aiFillProduct(actor: AuthUser, id: string, ip?: string) {
+  const ref = products().doc(id);
+  const snap = await ref.get();
+  if (!snap.exists) throw notFound('Produk tidak ditemukan');
+  const p = snap.data() as ProductDoc;
+  const images = await loadImages(p.imagePaths);
+  if (images.length === 0 && !p.name && !p.originalName && !p.sourceUrl) {
+    throw badRequest('Upload foto produk atau isi nama dulu, supaya AI punya bahan.');
+  }
+  const ai = await runAi({
+    url: p.sourceUrl,
+    storeName: p.storeName,
+    originalName: p.originalName || p.name,
+    originalDescription: p.description,
+    knownPriceJpy: p.variants[0]?.priceJpy || null,
+    images,
+  });
+  const r = ai.result;
+  const src = { ...p.fieldSources };
+  const patch: Partial<ProductDoc> = {};
+  const free = (f: keyof ProductDoc['fieldSources']) => src[f] !== 'manual' && src[f] !== 'marketplace';
+  if (free('name') && r.nameId.trim()) {
+    patch.name = r.nameId.trim().slice(0, 200);
+    src.name = 'ai';
+  }
+  if (free('description') && r.descriptionId.trim()) {
+    patch.description = r.descriptionId.trim().slice(0, 5000);
+    src.description = 'ai';
+  }
+  if (src.shopCategory !== 'manual') {
+    patch.shopCategory = r.shopCategory;
+    src.shopCategory = 'ai';
+  }
+  const variants = p.variants.map((v) => ({ ...v }));
+  if (src.weightKg !== 'manual') {
+    for (const v of variants) if (!v.weightKg || src.weightKg === 'ai') v.weightKg = clampKg(r.unitWeightKg);
+    src.weightKg = 'ai';
+  }
+  if (free('priceJpy') && r.priceJpy && r.priceJpy > 0) {
+    for (const v of variants) if (!v.priceJpy) v.priceJpy = Math.round(r.priceJpy);
+    src.priceJpy = 'ai';
+  }
+  patch.variants = variants;
+  patch.fieldSources = src;
+  patch.ai = { prohibitedRisk: r.prohibitedRisk, prohibitedNote: r.prohibitedNote, confidence: r.confidence, notes: r.notes, model: ai.model };
+  const batch = db().batch();
+  batch.update(ref, { ...patch, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
+  batch.set(db().collection('productImports').doc(), {
+    productId: id,
+    url: p.sourceUrl,
+    fetched: null,
+    ai: r,
+    aiModel: ai.model,
+    aiUsage: ai.usage ?? null,
+    notes: ['AI dari foto/teks tersimpan'],
+    createdBy: actor.uid,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  writeAudit(batch, actor, { action: 'product.ai', targetType: 'product', targetId: id, after: { fields: Object.keys(patch) } }, ip);
+  await batch.commit();
+  return getProductAdmin(id);
+}
+
+function valuesEqual(a: unknown, b: unknown) {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+export async function updateProduct(actor: AuthUser, id: string, input: ProductUpdate, ip?: string) {
+  const ref = products().doc(id);
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw notFound('Produk tidak ditemukan');
+    const before = snap.data() as ProductDoc;
+    for (const p of input.imagePaths ?? []) {
+      if (!p.startsWith(`products/${id}/`)) throw badRequest('Foto produk tidak valid');
+    }
+    const patch: Record<string, unknown> = { ...input };
+    const src = { ...before.fieldSources };
+    if (input.name !== undefined && input.name !== before.name) src.name = 'manual';
+    if (input.description !== undefined && input.description !== before.description) src.description = 'manual';
+    if (input.shopCategory !== undefined && input.shopCategory !== before.shopCategory) src.shopCategory = 'manual';
+    if (input.imagePaths !== undefined && !valuesEqual(input.imagePaths, before.imagePaths)) src.imagePaths = 'manual';
+    if (input.variants !== undefined) {
+      const old = (vid: string) => before.variants.find((v) => v.id === vid);
+      if (input.variants.some((v) => v.priceJpy !== old(v.id)?.priceJpy)) src.priceJpy = 'manual';
+      if (input.variants.some((v) => v.weightKg !== old(v.id)?.weightKg)) src.weightKg = 'manual';
+    }
+    patch.fieldSources = src;
+    if (input.name && !before.publishedAt) patch.slug = productSlug(input.name, id);
+    if (input.sourceUrl !== undefined && input.sourceUrl !== null && !/^https?:\/\//.test(input.sourceUrl)) throw badRequest('Link sumber tidak valid');
+
+    const next = { ...before, ...patch } as ProductDoc;
+    if (before.status === 'published') {
+      const problems = publishProblems(next);
+      if (problems.length) throw conflict(`Produk sedang tayang, perubahan ini membuatnya tidak lengkap: ${problems.join('; ')}`);
+    }
+    tx.update(ref, { ...patch, lastCheckedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid });
+    const changed = Object.keys(input);
+    writeAudit(
+      tx,
+      actor,
+      {
+        action: 'product.update',
+        targetType: 'product',
+        targetId: id,
+        before: Object.fromEntries(changed.map((k) => [k, (before as unknown as Record<string, unknown>)[k] ?? null])),
+        after: input,
+      },
+      ip,
+    );
+    return { id };
+  });
+}
+
+export function publishProblems(p: Pick<ProductDoc, 'name' | 'imagePaths' | 'variants'>): string[] {
+  const out: string[] = [];
+  if (!p.name || p.name.length < 2) out.push('nama produk belum diisi');
+  if (p.imagePaths.length === 0) out.push('belum ada foto');
+  if (p.variants.length === 0) out.push('belum ada varian');
+  for (const v of p.variants) {
+    if (!(v.priceJpy > 0)) out.push(`harga JPY varian "${v.label}" belum diisi`);
+    if (!(v.weightKg > 0)) out.push(`berat varian "${v.label}" belum diisi`);
+  }
+  return out;
+}
+
+export async function setProductStatus(actor: AuthUser, id: string, status: ProductListingStatus, ip?: string) {
+  const ref = products().doc(id);
+  return db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw notFound('Produk tidak ditemukan');
+    const p = snap.data() as ProductDoc;
+    if (status === 'published') {
+      const problems = publishProblems(p);
+      if (problems.length) throw conflict(`Belum bisa ditayangkan: ${problems.join('; ')}`);
+    }
+    const now = FieldValue.serverTimestamp();
+    tx.update(ref, { status, updatedAt: now, updatedBy: actor.uid, ...(status === 'published' && !p.publishedAt ? { publishedAt: now } : {}) });
+    writeAudit(tx, actor, { action: 'product.status', targetType: 'product', targetId: id, before: { status: p.status }, after: { status } }, ip);
+    return { id, status };
+  });
+}
+
+function adminView(snap: DocumentSnapshot, pricing: PricingSettings, cargo: CargoSettings) {
+  const p = snap.data() as ProductDoc;
+  return {
+    id: snap.id,
+    ...toJson<Record<string, unknown>>(p),
+    variants: p.variants.map((v) => ({
+      ...v,
+      priceIdr: v.priceJpy > 0 && v.weightKg > 0 ? storeUnitPrice({ ...v, domesticShippingJpy: p.domesticShippingJpy, category: p.category }, pricing, cargo) : null,
+    })),
+    problems: publishProblems(p),
+  };
+}
+
+export async function getProductAdmin(id: string) {
+  const [snap, pricing, cargo] = await Promise.all([products().doc(id).get(), getPricing(), getCargo()]);
+  if (!snap.exists) throw notFound('Produk tidak ditemukan');
+  return adminView(snap, pricing.value, cargo.value);
+}
+
+export async function listProductsAdmin() {
+  const [snap, pricing, cargo] = await Promise.all([products().orderBy('updatedAt', 'desc').limit(1000).get(), getPricing(), getCargo()]);
+  return snap.docs.map((d) => adminView(d, pricing.value, cargo.value));
+}
+
+/** Price preview for the edit form, before saving. */
+export async function previewProductPrices(input: { domesticShippingJpy: number; category: string; variants: { priceJpy: number; weightKg: number }[] }) {
+  const [pricing, cargo] = await Promise.all([getPricing(), getCargo()]);
+  return input.variants.map((v) =>
+    v.priceJpy > 0 && v.weightKg > 0
+      ? storeUnitPrice({ priceJpy: v.priceJpy, weightKg: v.weightKg, domesticShippingJpy: input.domesticShippingJpy, category: input.category }, pricing.value, cargo.value)
+      : null,
+  );
+}
+
+// ---------- public catalog ----------
+
+const LISTED: ProductListingStatus[] = ['published', 'sold_out'];
+
+function variantAvailable(v: ProductVariant) {
+  return v.stock === null || v.stock === undefined || v.stock > 0;
+}
+
+function card(id: string, p: ProductDoc, pricing: PricingSettings, cargo: CargoSettings): StoreProductCard {
+  const prices = p.variants.map((v) => storeUnitPrice({ ...v, domesticShippingJpy: p.domesticShippingJpy, category: p.category }, pricing, cargo));
+  return {
+    id,
+    slug: p.slug,
+    name: p.name,
+    shopCategory: p.shopCategory,
+    storeName: p.storeName,
+    imagePath: p.imagePaths[0] ?? null,
+    fromPriceIdr: Math.min(...prices),
+    soldOut: p.status === 'sold_out' || !p.variants.some(variantAvailable),
+    featured: !!p.featured,
+  };
+}
+
+export async function listCatalog() {
+  const [snap, pricing, cargo] = await Promise.all([products().where('status', 'in', LISTED).get(), getPricing(), getCargo()]);
+  const items = snap.docs
+    .map((d) => ({ c: card(d.id, d.data() as ProductDoc, pricing.value, cargo.value), at: (d.data().publishedAt as Timestamp | null)?.toMillis() ?? 0 }))
+    .sort((a, b) => Number(a.c.soldOut) - Number(b.c.soldOut) || b.at - a.at)
+    .map((x) => x.c);
+  return { products: items, categories: SHOP_CATEGORIES.filter((c) => items.some((i) => i.shopCategory === c)) };
+}
+
+export async function getCatalogProduct(slugOrId: string): Promise<StoreProductDetail> {
+  const bySlug = await products().where('slug', '==', slugOrId).limit(1).get();
+  let snap: DocumentSnapshot | undefined = bySlug.docs[0];
+  if (!snap && /^[A-Za-z0-9]{6,64}$/.test(slugOrId)) {
+    const byId = await products().doc(slugOrId).get();
+    if (byId.exists) snap = byId;
+  }
+  const p = snap?.data() as ProductDoc | undefined;
+  if (!snap || !p || !LISTED.includes(p.status)) throw notFound('Produk tidak ditemukan');
+  const [pricing, cargo] = await Promise.all([getPricing(), getCargo()]);
+  const c = card(snap.id, p, pricing.value, cargo.value);
+  return {
+    id: c.id,
+    slug: c.slug,
+    name: c.name,
+    shopCategory: c.shopCategory,
+    storeName: c.storeName,
+    soldOut: c.soldOut,
+    featured: c.featured,
+    description: p.description,
+    imagePaths: p.imagePaths,
+    variants: p.variants.map((v) => ({
+      id: v.id,
+      label: v.label,
+      priceIdr: storeUnitPrice({ ...v, domesticShippingJpy: p.domesticShippingJpy, category: p.category }, pricing.value, cargo.value),
+      weightKg: v.weightKg,
+      available: p.status === 'published' && variantAvailable(v),
+      stockLeft: v.stock != null && v.stock <= 5 ? v.stock : null,
+    })),
+    cargoTariffPerKg: cargo.value.customerTariffPerKg,
+    minChargeableKg: cargo.value.minChargeableKg,
+  };
+}
+
+interface ResolvedLine {
+  line: CartLine;
+  product: ProductDoc | null;
+  variant: ProductVariant | null;
+  problem: string | null;
+}
+
+function resolveLines(lines: CartLine[], snaps: Map<string, DocumentSnapshot>): ResolvedLine[] {
+  const merged = new Map<string, CartLine>();
+  for (const l of lines) {
+    const k = `${l.productId}:${l.variantId}`;
+    const prev = merged.get(k);
+    merged.set(k, prev ? { ...l, quantity: prev.quantity + l.quantity } : l);
+  }
+  return [...merged.values()].map((line) => {
+    const snap = snaps.get(line.productId);
+    const product = snap?.exists ? (snap.data() as ProductDoc) : null;
+    const variant = product?.variants.find((v) => v.id === line.variantId) ?? null;
+    let problem: string | null = null;
+    if (!product || !LISTED.includes(product.status)) problem = 'Produk sudah tidak dijual';
+    else if (!variant) problem = 'Varian sudah tidak tersedia';
+    else if (product.status !== 'published' || !variantAvailable(variant)) problem = 'Stok habis';
+    else if (variant.stock != null && variant.stock < line.quantity) problem = `Stok tinggal ${variant.stock}`;
+    else if (!(variant.priceJpy > 0) || !(variant.weightKg > 0)) problem = 'Produk sedang diperbarui';
+    return { line, product, variant, problem };
+  });
+}
+
+function quoteFromResolved(resolved: ResolvedLine[], pricing: PricingSettings, cargo: CargoSettings, policy: 'full_upfront' | 'two_stage') {
+  const ok = resolved.filter((r) => !r.problem);
+  if (ok.length === 0) return null;
+  return storeQuote(
+    ok.map((r) => ({
+      productId: r.line.productId,
+      variantId: r.line.variantId,
+      name: r.product!.variants.length > 1 ? `${r.product!.name} (${r.variant!.label})` : r.product!.name,
+      quantity: r.line.quantity,
+      priceJpy: r.variant!.priceJpy,
+      weightKg: r.variant!.weightKg,
+      domesticShippingJpy: r.product!.domesticShippingJpy,
+      category: r.product!.category,
+    })),
+    pricing,
+    cargo,
+    policy,
+  );
+}
+
+async function getSnaps(ids: string[], tx?: FirebaseFirestore.Transaction) {
+  const refs = [...new Set(ids)].map((id) => products().doc(id));
+  const snaps = refs.length ? (tx ? await tx.getAll(...refs) : await db().getAll(...refs)) : [];
+  return new Map(snaps.map((s) => [s.id, s]));
+}
+
+/** Cart summary, no login needed. Lines with a problem are reported and left out of the total. */
+export async function quoteCart(lines: CartLine[]): Promise<StoreQuoteView> {
+  const [snaps, pricing, cargo, general] = await Promise.all([getSnaps(lines.map((l) => l.productId)), getPricing(), getCargo(), getGeneral()]);
+  const resolved = resolveLines(lines, snaps);
+  const q = quoteFromResolved(resolved, pricing.value, cargo.value, general.value.paymentPolicy);
+  const okLines = resolved.filter((r) => !r.problem);
+  return {
+    lines: okLines.map((r, i) => {
+      const unit = storeUnitPrice({ ...r.variant!, domesticShippingJpy: r.product!.domesticShippingJpy, category: r.product!.category }, pricing.value, cargo.value);
+      return { productId: r.line.productId, variantId: r.line.variantId, name: q!.quote.lines[i]!.name, quantity: r.line.quantity, unitPriceIdr: unit, lineTotalIdr: unit * r.line.quantity };
+    }),
+    listedTotalIdr: q?.listedTotalIdr ?? 0,
+    totalWeightKg: q?.totalWeightKg ?? 0,
+    chargeableKg: q?.quote.cargo?.chargeableKg ?? 0,
+    cargoAdjustmentIdr: q?.cargoAdjustmentIdr ?? 0,
+    totalIdr: q?.quote.totals.totalIdr ?? 0,
+    problems: resolved.filter((r) => r.problem).map((r) => ({ productId: r.line.productId, variantId: r.line.variantId, message: r.problem! })),
+  };
+}
+
+/**
+ * Customer buys from the shop: one order with an already-accepted quotation built from catalog prices,
+ * straight to "Menunggu Pembayaran". From there everything follows the regular order flow.
+ */
+export async function checkoutStore(user: AuthUser, input: Checkout) {
+  if (user.role !== 'customer') throw forbidden('Akun staf tidak bisa berbelanja. Pakai akun pelanggan.');
+  const [pricing, cargo, general] = await Promise.all([getPricing(), getCargo(), getGeneral()]);
+  const methods = general.value.paymentMethods.filter((m) => m.active);
+  if (methods.length === 0) throw conflict('Pembayaran belum bisa diterima saat ini. Hubungi admin lewat WhatsApp.');
+
+  const userRef = db().collection('users').doc(user.uid);
+  const orderRef = db().collection('orders').doc();
+  const quotationRef = db().collection('quotations').doc();
+
+  return db().runTransaction(async (tx) => {
+    const profileSnap = await tx.get(userRef);
+    if (!profileSnap.exists) throw badRequest('Lengkapi profil (nama dan WhatsApp) sebelum checkout');
+    const profile = profileSnap.data()!;
+    if (profile.status === 'suspended') throw forbidden('Akun Anda sedang dinonaktifkan. Hubungi admin.');
+
+    const snaps = await getSnaps(input.items.map((l) => l.productId), tx);
+    const resolved = resolveLines(input.items, snaps);
+    const bad = resolved.find((r) => r.problem);
+    if (bad) throw conflict(`${bad.product?.name ?? 'Produk'}: ${bad.problem}. Perbarui keranjang dulu.`);
+    const sq = quoteFromResolved(resolved, pricing.value, cargo.value, general.value.paymentPolicy)!;
+    const q = sq.quote;
+    if (input.expectedTotalIdr !== undefined && input.expectedTotalIdr !== q.totals.totalIdr) {
+      throw conflict('Harga berubah sejak keranjang dibuka (kurs atau tarif diperbarui). Cek total baru lalu checkout lagi.');
+    }
+
+    const orderNo = await nextOrderNo(tx);
+    const now = FieldValue.serverTimestamp();
+    const expiresAt = Timestamp.fromMillis(Date.now() + pricing.value.quotationValidityHours * 3600_000);
+    const storeLines = resolved.map((r) => ({ productId: r.line.productId, variantId: r.line.variantId, quantity: r.line.quantity }));
+
+    tx.set(orderRef, {
+      orderNo,
+      source: 'store',
+      storeLines,
+      stockReserved: resolved.some((r) => r.variant!.stock != null),
+      customerId: user.uid,
+      customerName: profile.name,
+      customerEmail: profile.email,
+      customerWhatsapp: profile.whatsapp,
+      status: 'awaiting_payment' satisfies OrderStatus,
+      itemCount: resolved.length,
+      customerNotes: input.customerNotes,
+      currentQuotationId: quotationRef.id,
+      quotationCount: 1,
+      totalIdr: q.totals.totalIdr,
+      dueNowIdr: q.totals.dueNowIdr,
+      paidIdr: 0,
+      quotationExpiresAt: expiresAt,
+      createdAt: now,
+      updatedAt: now,
+      statusUpdatedAt: now,
+    });
+
+    const itemIds: string[] = [];
+    resolved.forEach((r, position) => {
+      const itemRef = orderRef.collection('items').doc();
+      itemIds.push(itemRef.id);
+      tx.set(itemRef, {
+        url: r.product!.sourceUrl ?? '',
+        name: q.lines[position]!.name,
+        quantity: r.line.quantity,
+        size: '',
+        color: '',
+        variation: r.product!.variants.length > 1 ? r.variant!.label : '',
+        notes: r.product!.sourceType === 'offline' ? `Toko offline: ${r.product!.storeName}` : '',
+        imagePaths: r.product!.imagePaths.slice(0, 1),
+        position,
+        customerId: user.uid,
+        priceJpy: r.variant!.priceJpy,
+        category: r.product!.category,
+        marketplace: r.product!.storeName || (r.product!.sourceUrl ? guessMarketplace(r.product!.sourceUrl) : ''),
+        productStatus: 'waiting_for_purchase',
+        productId: r.line.productId,
+        variantId: r.line.variantId,
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+
+    const view = customerView(q);
+    tx.set(quotationRef, {
+      orderId: orderRef.id,
+      orderNo,
+      customerId: user.uid,
+      version: 1,
+      status: 'accepted',
+      ...view,
+      lines: view.lines.map((l, i) => ({ ...l, itemId: itemIds[i] })),
+      paymentMethods: methods.map(({ active: _a, ...m }) => m),
+      customerMessage: 'Pesanan dari Toko Sora Jastip. Silakan bayar sesuai total di bawah.',
+      expiresAt,
+      createdAt: now,
+      createdBy: user.uid,
+      decidedAt: now,
+      rejectReason: '',
+      source: 'store',
+    });
+    tx.set(db().collection('quotationInternals').doc(quotationRef.id), {
+      orderId: orderRef.id,
+      quotationId: quotationRef.id,
+      rate: q.rate,
+      lines: q.lines.map((l, i) => ({ ...l, itemId: itemIds[i] })),
+      totals: q.totals,
+      internal: q.internal,
+      adjustment: null,
+      cargo: q.cargo,
+      cargoEstimateSource: 'store_catalog',
+      aiEstimateId: null,
+      pricingVersion: pricing.version,
+      pricingSnapshot: pricing.value,
+      cargoVersion: cargo.version,
+      cargoSnapshot: cargo.value,
+      generalVersion: general.version,
+      storeListedTotalIdr: sq.listedTotalIdr,
+      storeCargoAdjustmentIdr: sq.cargoAdjustmentIdr,
+      createdAt: now,
+      createdBy: user.uid,
+    });
+
+    // reserve limited stock
+    for (const [pid, snap] of snaps) {
+      const p = snap.data() as ProductDoc;
+      const mine = resolved.filter((r) => r.line.productId === pid);
+      if (!mine.some((r) => r.variant!.stock != null)) continue;
+      const variants = p.variants.map((v) => {
+        const used = mine.filter((r) => r.variant!.id === v.id).reduce((s, r) => s + r.line.quantity, 0);
+        return v.stock != null && used ? { ...v, stock: v.stock - used } : v;
+      });
+      const soldOut = !variants.some(variantAvailable);
+      tx.update(snap.ref, { variants, ...(soldOut ? { status: 'sold_out' } : {}), updatedAt: now });
+    }
+
+    tx.set(orderRef.collection('events').doc(), {
+      customerId: user.uid,
+      type: 'created',
+      from: null,
+      to: 'awaiting_payment',
+      note: 'Pesanan dari Toko dibuat. Silakan lakukan pembayaran.',
+      visibleToCustomer: true,
+      actorId: user.uid,
+      actorRole: user.role,
+      actorName: profile.name,
+      createdAt: now,
+    });
+    tx.update(userRef, { orderCount: FieldValue.increment(1), lastOrderAt: now });
+    return { id: orderRef.id, orderNo, totalIdr: q.totals.totalIdr };
+  });
+}
+
+/**
+ * Cancelling an unpaid shop order puts reserved stock back. Call inside the cancel transaction:
+ * the returned function does the writes after all reads.
+ */
+export async function prepareStockRelease(tx: FirebaseFirestore.Transaction, order: FirebaseFirestore.DocumentData) {
+  if (order.source !== 'store' || !order.stockReserved || order.stockReleased) return null;
+  const lines = (order.storeLines ?? []) as CartLine[];
+  const snaps = await getSnaps(lines.map((l) => l.productId), tx);
+  return () => {
+    for (const [pid, snap] of snaps) {
+      if (!snap.exists) continue;
+      const p = snap.data() as ProductDoc;
+      const mine = lines.filter((l) => l.productId === pid);
+      const variants = p.variants.map((v) => {
+        const qty = mine.filter((l) => l.variantId === v.id).reduce((s, l) => s + l.quantity, 0);
+        return v.stock != null && qty ? { ...v, stock: v.stock + qty } : v;
+      });
+      tx.update(snap.ref, {
+        variants,
+        ...(p.status === 'sold_out' && variants.some(variantAvailable) ? { status: 'published' } : {}),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    return true;
+  };
+}
