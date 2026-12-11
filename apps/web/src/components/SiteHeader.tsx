@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { buttonClass, useAuth } from '@sora/client';
 import { Logo } from './Logo';
-import { useCartCount } from '../store/cart';
+import { CartButton } from './CartButton';
 
 const links = [
   { href: '/toko', label: 'Toko' },
@@ -15,21 +15,7 @@ const links = [
 export function SiteHeader() {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
-  const cartCount = useCartCount();
-  const cartLink = (
-    <Link to="/keranjang" className="relative rounded-lg p-2 text-ink-700 hover:bg-ink-100" aria-label={`Keranjang, ${cartCount} barang`}>
-      <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-        <path d="M3 4h2l2.2 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="9" cy="19" r="1.4" />
-        <circle cx="17" cy="19" r="1.4" />
-      </svg>
-      {cartCount > 0 && (
-        <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-sakura-500 px-1 text-[11px] font-bold text-white">
-          {cartCount}
-        </span>
-      )}
-    </Link>
-  );
+  const cartLink = <CartButton />;
   return (
     <header className="sticky top-0 z-30 border-b border-ink-100 bg-white/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
