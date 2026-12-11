@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Alert, Button, Card, Input, PageLoader, Select, api, cx, errorMessage, publicStorageUrl, useAuth } from '@sora/client';
 import {
@@ -11,6 +11,7 @@ import {
   type ShopCategory,
 } from '@sora/shared';
 import { useApi } from '../useApi';
+import { captureBookmarkHref } from '../lib/captureBookmark';
 
 export interface AdminProduct {
   id: string;
@@ -60,6 +61,49 @@ const STALE_DAYS = 7;
 export function isStale(p: Pick<AdminProduct, 'lastCheckedAt' | 'status'>) {
   if (p.status !== 'published' || !p.lastCheckedAt) return false;
   return Date.now() - new Date(p.lastCheckedAt).getTime() > STALE_DAYS * 86_400_000;
+}
+
+/** Bookmark that sends the product page open in the admin's browser (Amazon, Rakuten, … block our server). */
+function CaptureBookmark() {
+  const href = useMemo(() => captureBookmarkHref(window.location.origin), []);
+  const ref = useRef<HTMLAnchorElement>(null);
+  // React refuses javascript: URLs in href, so set it on the element directly
+  useEffect(() => {
+    ref.current?.setAttribute('href', href);
+  }, [href]);
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="space-y-2 rounded-xl bg-brand-50 p-4 text-sm text-ink-700">
+      <p className="font-semibold text-ink-900">Amazon, Rakuten, dan toko lain memblokir pengambilan dari server? Pakai tombol "Kirim ke Sora".</p>
+      <ol className="list-decimal space-y-1 pl-5">
+        <li>
+          Tampilkan bookmark bar di Chrome (Ctrl+Shift+B), lalu <strong>seret</strong> tombol ini ke bookmark bar:{' '}
+          <a
+            ref={ref}
+            onClick={(e) => e.preventDefault()}
+            className="ml-1 inline-block cursor-grab rounded-lg bg-brand-600 px-3 py-1 font-semibold text-white"
+            title="Seret ke bookmark bar"
+          >
+            Kirim ke Sora
+          </a>
+        </li>
+        <li>Buka halaman produk di Amazon, Rakuten, Mercari, dll. (login admin di browser yang sama).</li>
+        <li>Klik bookmark "Kirim ke Sora". Tab admin terbuka dan draft produk dibuat otomatis dengan foto, harga, dan isian AI.</li>
+      </ol>
+      <p className="text-xs text-ink-500">
+        Di HP atau tidak bisa diseret? Buat bookmark baru, lalu tempel kode ini sebagai URL-nya:{' '}
+        <button
+          type="button"
+          className="text-brand-700 underline"
+          onClick={() => {
+            void navigator.clipboard.writeText(href).then(() => setCopied(true));
+          }}
+        >
+          {copied ? 'Kode tersalin' : 'Salin kode bookmark'}
+        </button>
+      </p>
+    </div>
+  );
 }
 
 function AddProduct() {
@@ -118,6 +162,7 @@ function AddProduct() {
         </Button>
       </form>
       {busy === 'link' && <p className="text-sm text-ink-500">Biasanya 10 sampai 40 detik: mengunduh foto dan menjalankan AI.</p>}
+      <CaptureBookmark />
       <div className="flex flex-wrap items-center gap-3 border-t border-ink-100 pt-4 text-sm">
         <span className="text-ink-600">Barang dari toko offline (Daiso, Mode Off, dll.)?</span>
         <Button variant="secondary" size="sm" onClick={manual} loading={busy === 'manual'} disabled={!!busy}>

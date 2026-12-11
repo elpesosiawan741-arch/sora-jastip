@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router';
+import { afterLoginPath } from '../lib/captureBookmark';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { Alert, Button, Field, Input, errorMessage, fb, useAuth } from '@sora/client';
 
@@ -10,7 +11,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (!loading && user && role && role !== 'customer') return <Navigate to="/" replace />;
+  if (!loading && user && role && role !== 'customer') return <Navigate to={afterLoginPath()} replace />;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();

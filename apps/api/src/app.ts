@@ -34,7 +34,10 @@ export function createApp() {
       maxAge: 600,
     }),
   );
-  app.use(express.json({ limit: '100kb' }));
+  // product pages captured in the admin's browser carry page metadata and text, so that one route takes more
+  const smallJson = express.json({ limit: '100kb' });
+  const captureJson = express.json({ limit: '1mb' });
+  app.use((req, res, next) => (req.path === '/api/v1/admin/products/import-page' ? captureJson : smallJson)(req, res, next));
 
   if (!env.isTest) {
     app.use((req, res, next) => {

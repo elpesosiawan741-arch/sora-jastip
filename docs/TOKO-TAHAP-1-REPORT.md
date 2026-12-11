@@ -71,3 +71,18 @@ Berat aktual saat ditimbang di gudang tetap mengikuti aturan toleransi 5% (S3).
 - Integrasi + rules dengan emulator: 131 lulus (18 baru: impor, AI, koreksi manual, tayang, kebocoran data internal,
   keranjang, checkout, stok, pembatalan, rules produk).
 - Dicek di browser dengan emulator: screenshot 30–37 di folder `ux-screens`.
+
+## Tombol "Kirim ke Sora" (impor dari browser admin)
+
+Tes pertama dengan link asli (11 Des 2026): Rakuten membalas server VPS dengan halaman 43 byte, Amazon juga memblokir
+IP data center. Karena itu impor kini bisa dijalankan dari browser admin sendiri:
+
+- Di **Produk Toko** ada tombol "Kirim ke Sora" untuk diseret ke bookmark bar (atau kode untuk disalin sebagai URL bookmark).
+- Di halaman produk marketplace, bookmark membaca judul, meta tag, JSON-LD, foto besar, harga (Amazon: `#productTitle`,
+  harga `.a-offscreen`, foto `#landingImage`/`#altImages`), dan teks halaman (untuk AI: ukuran, berat, harga), lalu
+  membuka `admin/products/import#…`.
+- Admin mengirim data ke `POST /admin/products/import-page` (izin `products.write`, URL tetap harus di daftar impor).
+  Server tidak membuka halaman toko; foto diunduh dari CDN toko seperti biasa. Bila perlu login dulu, data disimpan di
+  sessionStorage dan dilanjutkan setelah login.
+- Impor lewat link biasa tetap ada; bila halaman kosong, catatan impor menyarankan tombol ini atau API Rakuten.
+  Error API Rakuten (kunci salah, dll.) kini tampil di catatan impor.

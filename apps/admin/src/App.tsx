@@ -22,6 +22,11 @@ import { LedgerPage } from './pages/Ledger';
 import { LegalSettingsPage } from './pages/LegalSettings';
 import { ProductsPage } from './pages/Products';
 import { ProductEditPage } from './pages/ProductEdit';
+import { ProductImportPage } from './pages/ProductImport';
+import { stashCaptureFromUrl } from './lib/captureBookmark';
+
+// keep a page sent by the "Kirim ke Sora" bookmark if login is needed first
+stashCaptureFromUrl();
 
 function RequireStaff({ children }: { children: ReactNode }) {
   const { user, role, loading } = useAuth();
@@ -53,6 +58,7 @@ export function App() {
         <Route path="orders" element={<Gate permission="orders.read"><OrdersPage /></Gate>} />
         <Route path="orders/:id" element={<Gate permission="orders.read"><OrderDetailPage /></Gate>} />
         <Route path="products" element={<Gate permission="products.read"><ProductsPage /></Gate>} />
+        <Route path="products/import" element={<Gate permission="products.write"><ProductImportPage /></Gate>} />
         <Route path="products/:id" element={<Gate permission="products.read"><ProductEditPage /></Gate>} />
         <Route path="payments" element={<Gate permission="payments.read"><PaymentsPage /></Gate>} />
         <Route path="shipments" element={<Gate permission="orders.read"><ShipmentsPage /></Gate>} />

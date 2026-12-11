@@ -150,6 +150,22 @@ export const productImportSchema = z.object({
     .transform((v) => (checkImportUrl(v) as { ok: true; url: string }).url),
 });
 
+/**
+ * Product page captured in the admin's own browser ("Kirim ke Sora" bookmark), for shops that block servers.
+ * `html` holds only the page's <title>, meta tags and JSON-LD; `pageText` is visible text for the AI.
+ */
+export const productCaptureSchema = productImportSchema.extend({
+  html: z.string().max(300_000).default(''),
+  name: z.string().max(500).default(''),
+  priceJpy: z.coerce.number().int().min(0).max(10_000_000).nullable().default(null),
+  imageUrls: z
+    .array(z.string().max(2000).regex(/^https:\/\//, 'Foto harus https'))
+    .max(20)
+    .default([]),
+  pageText: z.string().max(12_000).default(''),
+});
+export type ProductCapture = z.output<typeof productCaptureSchema>;
+
 export const productManualCreateSchema = z.object({
   name: optionalText(200),
   storeName: optionalText(100),

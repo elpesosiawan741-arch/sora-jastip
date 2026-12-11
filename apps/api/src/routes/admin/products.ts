@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
-import { productImportSchema, productManualCreateSchema, productStatusSchema, productUpdateSchema } from '@sora/shared';
+import { productCaptureSchema, productImportSchema, productManualCreateSchema, productStatusSchema, productUpdateSchema } from '@sora/shared';
 import { z } from 'zod';
 import { parse } from '../../http';
 import { requirePermission, requireUser } from '../../middleware/auth';
@@ -35,6 +35,13 @@ adminProductsRouter.post('/import', requirePermission('products.write'), heavyLi
   const user = requireUser(req);
   const { url } = parse(productImportSchema, req.body);
   res.status(201).json(await importProduct(user, url, req.ip));
+});
+
+/** Page captured by the "Kirim ke Sora" bookmark in the admin's own browser (shops block our server). */
+adminProductsRouter.post('/import-page', requirePermission('products.write'), heavyLimiter, async (req, res) => {
+  const user = requireUser(req);
+  const captured = parse(productCaptureSchema, req.body);
+  res.status(201).json(await importProduct(user, captured.url, req.ip, captured));
 });
 
 adminProductsRouter.post('/', requirePermission('products.write'), async (req, res) => {

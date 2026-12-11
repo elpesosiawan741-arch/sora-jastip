@@ -140,7 +140,7 @@ function toPrice(v: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
 }
 
-function findJsonLdProduct(html: string): Record<string, any> | null {
+export function findJsonLdProduct(html: string): Record<string, any> | null {
   const scripts = html.match(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi) ?? [];
   const visit = (node: any): Record<string, any> | null => {
     if (!node || typeof node !== 'object') return null;
