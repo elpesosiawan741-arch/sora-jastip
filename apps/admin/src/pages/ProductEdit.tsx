@@ -306,90 +306,78 @@ export function ProductEditPage() {
             <div>
               <h2 className="font-semibold">
                 Varian dan harga
-                <SourceTag source={src.priceJpy} />
               </h2>
+              <p className="mt-1 flex flex-wrap items-center gap-x-1 text-xs text-ink-500">
+                Harga JPY <SourceTag source={src.priceJpy} /> · Berat <SourceTag source={src.weightKg} /> · Ukuran <SourceTag source={src.sizeCm} />
+              </p>
               <p className="text-sm text-ink-600">
                 Harga total = harga JPY × kurs + markup + ongkir domestik + kargo sesuai berat. Kargo memakai yang lebih besar antara berat asli dan berat volume (P×L×T ÷ pembagi di Setting Kargo), sama seperti pesanan biasa. Ukuran kosong = hanya berat asli. Stok kosong = tidak dibatasi (dibeli saat ada pesanan); isi 1 untuk
                 barang bekas atau satu-satunya.
               </p>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[54rem] text-sm">
-                <thead className="text-left text-xs uppercase tracking-wide text-ink-500">
-                  <tr>
-                    <th className="py-2 pr-2">Varian</th>
-                    <th className="px-2 py-2">Harga JPY</th>
-                    <th className="px-2 py-2">
-                      Berat kg <SourceTag source={src.weightKg} />
-                    </th>
-                    <th className="px-2 py-2">
-                      Ukuran kemasan cm (P×L×T) <SourceTag source={src.sizeCm} />
-                    </th>
-                    <th className="px-2 py-2">Stok</th>
-                    <th className="px-2 py-2">Harga di toko</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {form.variants.map((v, i) => (
-                    <tr key={v.id} className="align-top">
-                      <td className="py-1.5 pr-2">
-                        <Input value={v.label} onChange={(e) => setVariant(i, { label: e.target.value })} disabled={!canWrite} aria-label="Nama varian" className="min-w-32" />
-                      </td>
-                      <td className="px-2 py-1.5">
-                        <Input type="number" min={0} value={Number.isFinite(v.priceJpy) ? v.priceJpy || '' : ''} onChange={(e) => setVariant(i, { priceJpy: num(e.target.value) })} disabled={!canWrite} aria-label="Harga JPY" className="w-28 min-w-[7rem]" />
-                      </td>
-                      <td className="px-2 py-1.5">
-                        <Input type="number" min={0} step="0.01" value={Number.isFinite(v.weightKg) ? v.weightKg || '' : ''} onChange={(e) => setVariant(i, { weightKg: num(e.target.value) })} disabled={!canWrite} aria-label="Berat kg" className="w-24 min-w-[6rem]" />
-                      </td>
-                      <td className="px-2 py-1.5">
-                        <div className="flex items-center gap-1">
-                          {SIZE_FIELDS.map(([k, label], j) => (
-                            <span key={k} className="flex items-center gap-1">
-                              {j > 0 && <span className="text-ink-400">×</span>}
-                              <Input
-                                type="number"
-                                min={0}
-                                step="0.1"
-                                value={v[k] != null && Number.isFinite(v[k]) ? v[k]! || '' : ''}
-                                onChange={(e) => setVariant(i, { [k]: e.target.value === '' ? null : num(e.target.value) })}
-                                disabled={!canWrite}
-                                aria-label={label}
-                                className="w-20 min-w-[5rem] px-2"
-                              />
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="px-2 py-1.5">
-                        <Input
-                          type="number"
-                          min={0}
-                          placeholder="∞"
-                          value={v.stock == null || !Number.isFinite(v.stock) ? '' : v.stock}
-                          onChange={(e) => setVariant(i, { stock: e.target.value === '' ? null : num(e.target.value) })}
-                          disabled={!canWrite}
-                          aria-label="Stok"
-                          className="w-20 min-w-[5rem] px-2"
-                        />
-                      </td>
-                      <td className="whitespace-nowrap px-2 py-3">
-                        <div className="font-semibold">{preview[i]?.priceIdr != null ? formatIdr(preview[i]!.priceIdr!) : <span className="font-normal text-ink-400">-</span>}</div>
-                        {preview[i] && preview[i]!.billableKg > (Number.isFinite(v.weightKg) ? v.weightKg : 0) + 1e-9 && (
-                          <div className="text-xs text-amber-700">Kargo dihitung {preview[i]!.billableKg.toLocaleString('id-ID')} kg (berat volume)</div>
-                        )}
-                      </td>
-                      <td className="py-1.5">
-                        {canWrite && form.variants.length > 1 && (
-                          <button type="button" className="rounded-lg px-2 py-2 text-ink-500 hover:bg-ink-100" aria-label="Hapus varian" onClick={() => set('variants', form.variants.filter((_, j) => j !== i))}>
-                            ✕
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-3">
+              {form.variants.map((v, i) => (
+                <div key={v.id} className="rounded-xl border border-ink-100 p-3">
+                  <div className="flex flex-wrap items-end gap-3">
+                    <label className="min-w-40 flex-1 text-xs font-medium text-ink-600">
+                      Varian
+                      <Input value={v.label} onChange={(e) => setVariant(i, { label: e.target.value })} disabled={!canWrite} className="mt-1" />
+                    </label>
+                    <label className="w-28 text-xs font-medium text-ink-600">
+                      Harga JPY
+                      <Input type="number" min={0} value={Number.isFinite(v.priceJpy) ? v.priceJpy || '' : ''} onChange={(e) => setVariant(i, { priceJpy: num(e.target.value) })} disabled={!canWrite} className="mt-1" />
+                    </label>
+                    <label className="w-24 text-xs font-medium text-ink-600">
+                      Berat kg
+                      <Input type="number" min={0} step="0.01" value={Number.isFinite(v.weightKg) ? v.weightKg || '' : ''} onChange={(e) => setVariant(i, { weightKg: num(e.target.value) })} disabled={!canWrite} className="mt-1" />
+                    </label>
+                    <div className="text-xs font-medium text-ink-600">
+                      Ukuran kemasan cm (P × L × T)
+                      <div className="mt-1 flex items-center gap-1">
+                        {SIZE_FIELDS.map(([k, label], j) => (
+                          <span key={k} className="flex items-center gap-1">
+                            {j > 0 && <span className="text-ink-400">×</span>}
+                            <Input
+                              type="number"
+                              min={0}
+                              step="0.1"
+                              value={v[k] != null && Number.isFinite(v[k]) ? v[k]! || '' : ''}
+                              onChange={(e) => setVariant(i, { [k]: e.target.value === '' ? null : num(e.target.value) })}
+                              disabled={!canWrite}
+                              aria-label={label}
+                              className="w-20 px-2"
+                            />
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <label className="w-20 text-xs font-medium text-ink-600">
+                      Stok
+                      <Input
+                        type="number"
+                        min={0}
+                        placeholder="∞"
+                        value={v.stock == null || !Number.isFinite(v.stock) ? '' : v.stock}
+                        onChange={(e) => setVariant(i, { stock: e.target.value === '' ? null : num(e.target.value) })}
+                        disabled={!canWrite}
+                        className="mt-1 px-2"
+                      />
+                    </label>
+                    {canWrite && form.variants.length > 1 && (
+                      <button type="button" className="rounded-lg px-2 py-2 text-ink-500 hover:bg-ink-100" aria-label="Hapus varian" onClick={() => set('variants', form.variants.filter((_, j) => j !== i))}>
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-ink-100 pt-2 text-sm">
+                    <span className="text-ink-600">Harga di toko:</span>
+                    <span className="text-base font-semibold">{preview[i]?.priceIdr != null ? formatIdr(preview[i]!.priceIdr!) : <span className="font-normal text-ink-400">-</span>}</span>
+                    {preview[i] && preview[i]!.billableKg > (Number.isFinite(v.weightKg) ? v.weightKg : 0) + 1e-9 && (
+                      <span className="text-xs text-amber-700">kargo dihitung {preview[i]!.billableKg.toLocaleString('id-ID')} kg (berat volume)</span>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
             {canWrite && form.variants.length < 30 && (
               <Button

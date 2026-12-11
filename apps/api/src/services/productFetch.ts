@@ -175,6 +175,24 @@ function imageList(v: unknown): string[] {
   return [];
 }
 
+/** Rakuten titles end with the seller: "【楽天市場】…：Joshin web 家電とPCの大型専門店". og:site_name is just 楽天市場. */
+function rakutenShopName(title: string, pageUrl: string): string | null {
+  let host = '';
+  try {
+    host = new URL(pageUrl).hostname;
+  } catch {
+    return null;
+  }
+  if (!/(^|\.)rakuten\.co\.jp$/.test(host)) return null;
+  const m = /：\s*([^：]{2,60})\s*$/.exec(title);
+  return m ? m[1]!.trim() : null;
+}
+
+function cleanRakutenName(name: string, shop: string | null): string {
+  if (!shop) return name;
+  return name.replace(/^\s*【楽天市場】\s*/, '').replace(new RegExp(`：\\s*${shop.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`), '');
+}
+
 /** Extracts product facts from HTML: JSON-LD Product first, then Open Graph / meta tags. */
 export function parseProductHtml(html: string, pageUrl: string): Omit<FetchedProduct, 'via'> {
   const ld = findJsonLdProduct(html);
@@ -197,7 +215,7 @@ export function parseProductHtml(html: string, pageUrl: string): Omit<FetchedPro
     .filter((u) => u.startsWith('https://') || u.startsWith('http://'));
   const availability = String(offers?.availability ?? '');
   return {
-    name: String(ld?.name ?? metaValues(html, 'og:title')[0] ?? title).slice(0, 300).trim(),
+    name: cleanRakutenName(String(ld?.name ?? metaValues(html, 'og:title')[0] ?? title), rakutenShopName(title, pageUrl)).slice(0, 300).trim(),
     description: String(ld?.description ?? metaValues(html, 'og:description')[0] ?? metaValues(html, 'description')[0] ?? '')
       .replace(/<[^>]+>/g, ' ')
       .replace(/\s+/g, ' ')
@@ -205,7 +223,7 @@ export function parseProductHtml(html: string, pageUrl: string): Omit<FetchedPro
       .trim(),
     priceJpy,
     imageUrls: [...new Set(images)].slice(0, 8),
-    storeName: String(ld?.brand?.name ?? ld?.seller?.name ?? metaValues(html, 'og:site_name')[0] ?? '').slice(0, 100),
+    storeName: String(rakutenShopName(title, pageUrl) ?? ld?.brand?.name ?? ld?.seller?.name ?? metaValues(html, 'og:site_name')[0] ?? '').slice(0, 100),
     available: availability ? /InStock|PreOrder|LimitedAvailability/i.test(availability) : null,
     shippingIncluded: null,
   };
