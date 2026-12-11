@@ -15,6 +15,11 @@
 | 12 | Stok habis / refund | Produk itu dibatalkan dan harganya dicatat sebagai saldo pengembalian. Refund ditransfer manual oleh Finance dalam Rupiah sebesar dana yang tercatat, tanpa potongan, dengan bukti transfer; refund sebagian boleh | 2026-12-09 |
 | 14 | Pengakuan pendapatan | Saat order *Diterima Pelanggan*. Sebelum itu dana pelanggan dicatat sebagai titipan | 2026-12-09 |
 | K | Kategori pengeluaran operasional | Iklan, gaji & komisi, sewa gudang Jepang, software, packing, biaya bank, lainnya; Super Admin bisa menambah | 2026-12-09 |
+| S1 | Toko: harga etalase dan minimum 1 kg | Harga per barang memakai berat barang itu sendiri; di keranjang muncul baris *Penyesuaian berat kargo* bila total berat belum genap per kg atau di bawah 1 kg | 2026-12-11 |
+| S2 | Toko: klik Beli | Langsung bayar tanpa cek admin; bila di Jepang ternyata habis, berlaku keputusan 12 | 2026-12-11 |
+| S3 | Toko: selisih timbang 5% | Tetap berlaku seperti order request | 2026-12-11 |
+| S4 | Toko: gabung dengan request custom | Belum; dua order terpisah | 2026-12-11 |
+| S5 | Toko: marketplace impor otomatis | Rakuten, Yahoo Shopping, Amazon JP, Mercari, plus toko lain di daftar izin (`IMPORT_ALLOWED_DOMAINS`) | 2026-12-11 |
 
 ## Masih terbuka
 

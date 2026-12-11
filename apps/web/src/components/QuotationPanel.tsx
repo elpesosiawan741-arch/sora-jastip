@@ -29,18 +29,20 @@ function Row({ label, value, sub, strong }: { label: string; value: string; sub?
 }
 
 export function QuotationBreakdown({ q }: { q: QuotationDoc }) {
+  // shop orders: the shopper saw rupiah prices only, so no yen amounts here
+  const store = (q as QuotationDoc & { source?: string }).source === 'store';
   return (
     <div className="divide-y divide-ink-100 text-sm">
       {q.lines.map((l) => (
         <Row
           key={l.itemId}
           label={l.name}
-          sub={`${l.quantity} × ${formatJpy(l.priceJpy)} · termasuk biaya jasa`}
+          sub={store ? `${l.quantity} barang · harga barang dan jasa, tanpa ongkir` : `${l.quantity} × ${formatJpy(l.priceJpy)} · termasuk biaya jasa`}
           value={formatIdr(l.lineTotalIdr)}
         />
       ))}
       {q.extras.map((e, i) => (
-        <Row key={i} label={e.label} sub={formatJpy(e.amountJpy)} value={formatIdr(e.amountIdr)} />
+        <Row key={i} label={e.label} sub={store ? undefined : formatJpy(e.amountJpy)} value={formatIdr(e.amountIdr)} />
       ))}
       {q.cargo && (
         <Row
@@ -153,6 +155,11 @@ function QuotationCard({ order, q }: { order: OrderDoc; q: QuotationDoc }) {
         )}
       </div>
       {q.customerMessage && <p className="mt-3 rounded-xl bg-sakura-50 px-4 py-3 text-sm text-ink-800">{q.customerMessage}</p>}
+      {order.source === 'store' && (
+        <p className="mt-3 text-xs text-ink-600">
+          Di tagihan, ongkir kargo digabung untuk seluruh pesanan sesuai total berat, jadi harga per barang tampil tanpa ongkir. Totalnya sama dengan di keranjang.
+        </p>
+      )}
       <div className="mt-4">
         <QuotationBreakdown q={q} />
       </div>

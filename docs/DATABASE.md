@@ -216,3 +216,27 @@ paragraf baru), `{{businessName}}`, `{{whatsapp}}`, `{{email}}`, `{{website}}` d
 `[[...]]` menandai bagian yang belum diisi pemilik. Dibaca publik hanya lewat API `GET /public/legal/:slug`
 (Firestore tetap tertutup untuk dokumen ini).
 
+
+## Toko (storefront) Tahap 1
+
+### `products/{id}`
+Produk etalase: `name`, `originalName` (nama asli dari toko), `slug`, `description`, `shopCategory` (lihat
+`SHOP_CATEGORIES`), `category` (kategori harga/markup, opsional), `storeName`, `sourceUrl`, `sourceType`
+(`online`/`offline`), `domesticShippingJpy`, `imagePaths` (`products/{id}/…`), `variants[{id, label, priceJpy,
+weightKg, stock}]` (`stock` null = tidak dibatasi), `adminNotes`, `featured`, `status` (`draft`, `published`,
+`sold_out`, `archived`), `fieldSources` (asal tiap isian: `marketplace`/`ai`/`manual`), `ai` (risiko barang
+terlarang dan catatan AI), `importId`, `importNotes`, `lastCheckedAt`, `publishedAt`.
+**Tertutup untuk browser** (berisi harga JPY dan link sumber). Etalase dibaca lewat API `GET /store/products`
+yang menghitung harga Rupiah dari setting terbaru.
+
+### `productImports/{id}`
+Jejak impor: URL, data mentah dari toko, jawaban AI, model dan pemakaian token. API saja.
+
+### Field baru di order dan item
+`orders.source` (`store` untuk pesanan toko; kosong = request), `storeLines`, `stockReserved`, `stockReleased`.
+Item order toko: `productId`, `variantId`, `url` kosong (link sumber hanya di dashboard). Penawaran order toko dibuat
+otomatis berstatus `accepted` dengan `source: 'store'`; `quotationInternals` mencatat `cargoEstimateSource:
+'store_catalog'`, `storeListedTotalIdr`, `storeCargoAdjustmentIdr`.
+
+### Storage
+`products/{productId}/…` foto produk: dibaca publik, diunggah Super Admin / Order Admin, foto impor ditulis API.

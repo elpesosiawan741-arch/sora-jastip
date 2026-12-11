@@ -186,7 +186,7 @@ export function OrderDetailPage() {
           )}
           {canCancel && (
             <Button variant="secondary" onClick={cancel} loading={cancelBusy}>
-              Batalkan request
+              {o.source === 'store' ? 'Batalkan pesanan' : 'Batalkan request'}
             </Button>
           )}
         </div>
