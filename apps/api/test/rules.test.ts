@@ -47,6 +47,8 @@ beforeAll(async () => {
     await setDoc(doc(db, 'shipmentCosts/c1'), { shipmentId: 's1', amountIdr: 1 });
     await setDoc(doc(db, 'refunds/r1'), { orderId: 'o1', customerId: 'alice', amountIdr: 1 });
     await setDoc(doc(db, 'expenses/e1'), { amountIdr: 1 });
+    await setDoc(doc(db, 'products/pr1'), { name: 'Snack', status: 'published', variants: [{ priceJpy: 100 }], sourceUrl: 'https://a.jp' });
+    await setDoc(doc(db, 'productImports/im1'), { productId: 'pr1' });
   });
 });
 
@@ -269,5 +271,27 @@ describe('phase 4 finance', () => {
   it('expense receipts: finance only', async () => {
     await assertSucceeds(uploadBytes(ref(st('f', 'finance'), 'expenses/2026/n.jpg'), img, { contentType: 'image/jpeg' }));
     await assertFails(getBytes(ref(st('s', 'order_admin'), 'expenses/2026/n.jpg')));
+  });
+});
+
+describe('storefront', () => {
+  const img = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  const storage = (uid: string | null, role?: string) =>
+    uid ? env.authenticatedContext(uid, role ? { role } : {}).storage() : env.unauthenticatedContext().storage();
+
+  it('product documents (with JPY price and source link) are API-only, even for staff', async () => {
+    await assertFails(getDoc(doc(anon(), 'products/pr1')));
+    await assertFails(getDoc(doc(alice(), 'products/pr1')));
+    await assertFails(getDoc(doc(staff('super_admin'), 'products/pr1')));
+    await assertFails(getDoc(doc(staff('order_admin'), 'productImports/im1')));
+    await assertFails(setDoc(doc(staff('super_admin'), 'products/pr2'), { name: 'x' }));
+  });
+
+  it('product photos: catalog staff upload, anyone reads, customers cannot upload', async () => {
+    await assertSucceeds(uploadBytes(ref(storage('staff', 'order_admin'), 'products/pr1/a.jpg'), img, { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(storage('alice'), 'products/pr1/b.jpg'), img, { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(storage('staff', 'finance'), 'products/pr1/c.jpg'), img, { contentType: 'image/jpeg' }));
+    await assertFails(uploadBytes(ref(storage('staff', 'order_admin'), 'products/pr1/a.jpg'), img, { contentType: 'image/jpeg' }));
+    await assertSucceeds(getBytes(ref(storage(null), 'products/pr1/a.jpg')));
   });
 });

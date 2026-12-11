@@ -49,6 +49,9 @@ export interface OrderDoc {
   shipmentId?: string | null;
   shipmentCode?: string | null;
   courier?: { courier: string; trackingNo: string; at: IsoDate } | null;
+  /** Storefront: 'store' orders come from the shop with an auto-accepted quotation; absent = custom request. */
+  source?: 'request' | 'store';
+  storeLines?: { productId: string; variantId: string; quantity: number }[];
   /** Phase 4 */
   refundedIdr?: number;
   deliveredAt?: IsoDate | null;
@@ -106,6 +109,9 @@ export interface OrderItemDoc {
   inspection?: { result: 'ok' | 'issue'; note: string; at: IsoDate } | null;
   issueResolution?: { decision: 'ship_as_is' | 'return_to_store' | 'refund'; note: string; at: IsoDate } | null;
   cancelReason?: string;
+  /** Storefront order lines */
+  productId?: string;
+  variantId?: string;
   /** Denormalised for security rules. Items are customer-readable: never store internal costs here. */
   customerId: string;
   createdAt: IsoDate;

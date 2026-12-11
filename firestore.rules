@@ -89,6 +89,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Storefront products hold internal data (JPY price, source link, notes); the catalog is served by the API.
+    match /products/{id} {
+      allow read, write: if false;
+    }
+
+    match /productImports/{id} {
+      allow read, write: if false;
+    }
+
     match /aiEstimates/{id} {
       allow read, write: if false;
     }

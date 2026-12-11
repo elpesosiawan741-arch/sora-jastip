@@ -10,6 +10,7 @@ export function OrdersPage() {
   const [params, setParams] = useSearchParams();
   const statusParam = params.get('status') ?? 'active';
   const [search, setSearch] = useState('');
+  const [source, setSource] = useState<'all' | 'store' | 'request'>('all');
   const { data: orders, loading, error } = useCollection<OrderDoc>(
     query(collection(fb().db, 'orders'), orderBy('createdAt', 'desc'), limit(500)),
     [],
@@ -21,10 +22,11 @@ export function OrdersPage() {
     return orders.filter((o) => {
       if (statusParam === 'active' && CLOSED.includes(o.status)) return false;
       if (wanted && !wanted.includes(o.status)) return false;
+      if (source !== 'all' && (o.source ?? 'request') !== source) return false;
       if (s && !`${o.orderNo} ${o.customerName} ${o.customerEmail} ${o.customerWhatsapp}`.toLowerCase().includes(s)) return false;
       return true;
     });
-  }, [orders, statusParam, search]);
+  }, [orders, statusParam, search, source]);
 
   return (
     <div className="space-y-5">
@@ -44,6 +46,11 @@ export function OrdersPage() {
               {ORDER_STATUS_LABELS[s]}
             </option>
           ))}
+        </Select>
+        <Select aria-label="Filter sumber" className="sm:max-w-44" value={source} onChange={(e) => setSource(e.target.value as typeof source)}>
+          <option value="all">Semua sumber</option>
+          <option value="store">Dari Toko</option>
+          <option value="request">Request custom</option>
         </Select>
         <Input placeholder="Cari nomor order, nama, email, atau WhatsApp" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
@@ -69,6 +76,7 @@ export function OrdersPage() {
                     <Link to={`/orders/${o.id}`} className="text-brand-700 hover:underline">
                       {o.orderNo}
                     </Link>
+                    {o.source === 'store' && <span className="ml-2 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700">Toko</span>}
                   </td>
                   <td className="px-4 py-3">{o.customerName}</td>
                   <td className="px-4 py-3">{o.itemCount}</td>

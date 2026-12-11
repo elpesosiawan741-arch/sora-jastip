@@ -117,13 +117,13 @@ export function OrderDetailPage() {
   const o = order.data;
   const terminal = o.status === 'cancelled' || o.status === 'refund_processing';
   const currentMilestone = MILESTONES.findIndex((m) => m.statuses.includes(o.status));
-  const canCancel = CUSTOMER_CANCELLABLE.includes(o.status);
+  const canCancel = CUSTOMER_CANCELLABLE.includes(o.status) || (o.source === 'store' && o.status === 'awaiting_payment');
   const wa = settings?.whatsappNumber
     ? whatsappLink(settings.whatsappNumber, `Halo Sora Jastip, saya mau tanya tentang pesanan ${o.orderNo}.`)
     : null;
 
   async function cancel() {
-    if (!window.confirm('Batalkan request ini?')) return;
+    if (!window.confirm(o.source === 'store' ? 'Batalkan pesanan ini?' : 'Batalkan request ini?')) return;
     setActionError(null);
     setCancelBusy(true);
     try {
@@ -144,6 +144,11 @@ export function OrderDetailPage() {
       {params.get('baru') && o.status === 'new_request' && (
         <Alert tone="success">
           Request {o.orderNo} terkirim. Kami akan meninjau produk Anda dan mengirim penawaran ke halaman ini. Kabar juga kami kirim lewat WhatsApp.
+        </Alert>
+      )}
+      {params.get('baru') === 'toko' && o.status === 'awaiting_payment' && (
+        <Alert tone="success">
+          Pesanan {o.orderNo} dibuat. Silakan transfer sesuai total di bawah lalu unggah bukti bayar. Barang kami beli setelah pembayaran terverifikasi.
         </Alert>
       )}
 
@@ -181,7 +186,7 @@ export function OrderDetailPage() {
           )}
           {canCancel && (
             <Button variant="secondary" onClick={cancel} loading={cancelBusy}>
-              Batalkan request
+              {o.source === 'store' ? 'Batalkan pesanan' : 'Batalkan request'}
             </Button>
           )}
         </div>
@@ -260,15 +265,21 @@ export function OrderDetailPage() {
                     <p className="font-medium text-ink-900">{it.name || `Produk ${i + 1}`}</p>
                     {o.status !== 'new_request' && o.status !== 'under_review' && <ProductStatusBadge status={it.productStatus} />}
                   </div>
-                  <a href={it.url} target="_blank" rel="noopener noreferrer nofollow" className="mt-0.5 block truncate text-sm text-brand-700">
-                    {it.marketplace || it.url}
-                  </a>
+                  {it.productId ? (
+                    <Link to={`/toko/${it.productId}`} className="mt-0.5 block truncate text-sm text-brand-700">
+                      Lihat di Toko
+                    </Link>
+                  ) : (
+                    <a href={it.url} target="_blank" rel="noopener noreferrer nofollow" className="mt-0.5 block truncate text-sm text-brand-700">
+                      {it.marketplace || it.url}
+                    </a>
+                  )}
                   <p className="mt-1 text-sm text-ink-600">
                     Jumlah {it.quantity}
                     {it.size && ` · Ukuran ${it.size}`}
                     {it.color && ` · Warna ${it.color}`}
                     {it.variation && ` · ${it.variation}`}
-                    {it.priceJpy != null && ` · ${formatJpy(it.priceJpy)}`}
+                    {it.priceJpy != null && !it.productId && ` · ${formatJpy(it.priceJpy)}`}
                   </p>
                   {it.notes && <p className="mt-1 text-sm text-ink-500">Catatan: {it.notes}</p>}
                   {it.cancelReason && <p className="mt-1 text-sm text-red-700">{it.cancelReason}</p>}

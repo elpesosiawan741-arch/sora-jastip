@@ -69,7 +69,10 @@ export function OrderDetailPage() {
         <Card className="lg:col-span-2">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight">{o.orderNo}</h1>
+              <h1 className="text-2xl font-bold tracking-tight">
+                {o.orderNo}
+                {o.source === 'store' && <span className="ml-2 rounded-full bg-violet-50 px-2.5 py-1 align-middle text-xs font-semibold text-violet-700">Dari Toko</span>}
+              </h1>
               <p className="mt-1 text-sm text-ink-600">
                 Dibuat {formatDateTime(o.createdAt)} · status diubah {formatDateTime(o.statusUpdatedAt)}
               </p>
@@ -289,10 +292,21 @@ function ItemCard({
             </p>
             <ProductStatusBadge status={item.productStatus} />
           </div>
-          <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 block break-all text-sm text-brand-700">
-            {item.url}
-          </a>
-          <p className="mt-1 text-xs text-ink-500">Link dibuka di tab baru. Server tidak pernah mengambil isi link ini.</p>
+          {item.productId ? (
+            <p className="mt-1 text-sm">
+              <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700">Dari Toko</span>{' '}
+              <Link to={`/products/${item.productId}`} className="text-brand-700 hover:underline">
+                Buka produk (link sumber, foto, catatan) →
+              </Link>
+            </p>
+          ) : (
+            <>
+              <a href={item.url} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 block break-all text-sm text-brand-700">
+                {item.url}
+              </a>
+              <p className="mt-1 text-xs text-ink-500">Link dibuka di tab baru. Server tidak pernah mengambil isi link ini.</p>
+            </>
+          )}
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-4">
             <div><dt className="text-ink-500">Jumlah</dt><dd>{item.quantity}</dd></div>
             <div><dt className="text-ink-500">Harga</dt><dd>{item.priceJpy != null ? formatJpy(item.priceJpy) : '-'}</dd></div>

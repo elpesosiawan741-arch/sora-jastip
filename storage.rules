@@ -65,6 +65,14 @@ service firebase.storage {
       allow update, delete: if false;
     }
 
+    // Storefront product photos: public (shown in the shop). Uploaded by catalog staff; the API also
+    // writes photos imported from marketplaces with the Admin SDK.
+    match /products/{productId}/{fileName} {
+      allow read: if true;
+      allow create: if resource == null && role() in ['super_admin', 'order_admin'] && isImage() && under(10);
+      allow update, delete: if false;
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

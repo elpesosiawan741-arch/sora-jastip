@@ -1,0 +1,313 @@
+/**
+ * Storefront (Toko): catalog products bought in Japan on demand, sold at a total price computed
+ * with the same pricing engine as quotations. Pure code only; the API owns all writes.
+ */
+import { z } from 'zod';
+import { priceProductLine, quotationRate, roundUpTo, volumetricWeight, type CargoSettings, type Dimensions, type PricingSettings } from './pricing';
+import { buildQuotation, type QuoteInput, type QuoteResult } from './quotation';
+import { optionalText, text } from './schemas';
+import type { PaymentPolicy } from './schemas';
+
+export const PRODUCT_LISTING_STATUSES = ['draft', 'published', 'sold_out', 'archived'] as const;
+export type ProductListingStatus = (typeof PRODUCT_LISTING_STATUSES)[number];
+export const PRODUCT_LISTING_STATUS_LABELS: Record<ProductListingStatus, string> = {
+  draft: 'Draft',
+  published: 'Tayang',
+  sold_out: 'Habis',
+  archived: 'Arsip',
+};
+
+/** Categories shown to shoppers. Pricing categories (markup rules) are separate and optional. */
+export const SHOP_CATEGORIES = [
+  'snack',
+  'beauty',
+  'fashion',
+  'home',
+  'toys',
+  'electronics',
+  'stationery',
+  'health',
+  'other',
+] as const;
+export type ShopCategory = (typeof SHOP_CATEGORIES)[number];
+export const SHOP_CATEGORY_LABELS: Record<ShopCategory, string> = {
+  snack: 'Makanan & Snack',
+  beauty: 'Kecantikan & Skincare',
+  fashion: 'Fashion & Tas',
+  home: 'Rumah Tangga',
+  toys: 'Mainan, Anime & Hobi',
+  electronics: 'Elektronik & Gadget',
+  stationery: 'Buku & Alat Tulis',
+  health: 'Kesehatan & Suplemen',
+  other: 'Lainnya',
+};
+
+export const FIELD_SOURCES = ['marketplace', 'ai', 'manual'] as const;
+export type FieldSource = (typeof FIELD_SOURCES)[number];
+export const FIELD_SOURCE_LABELS: Record<FieldSource, string> = { marketplace: 'Marketplace', ai: 'AI', manual: 'Manual' };
+
+/** Product fields whose origin is tracked so admins know what to double-check. */
+export const TRACKED_PRODUCT_FIELDS = ['name', 'description', 'shopCategory', 'priceJpy', 'weightKg', 'sizeCm', 'imagePaths'] as const;
+export type TrackedProductField = (typeof TRACKED_PRODUCT_FIELDS)[number];
+
+/**
+ * Hosts our server may fetch product data from (staff-only import). Anything else is refused, so the
+ * import can never be pointed at internal addresses. Matching is on the registrable domain suffix.
+ */
+export const IMPORT_ALLOWED_DOMAINS = [
+  'rakuten.co.jp',
+  'amazon.co.jp',
+  'mercari.com',
+  'yahoo.co.jp',
+  'zozo.jp',
+  'uniqlo.com',
+  'suruga-ya.jp',
+  'fril.jp',
+  'daisonet.com',
+  'netmall.hardoff.co.jp',
+  'mandarake.co.jp',
+  'animate-onlineshop.jp',
+  'muji.com',
+  'loft.co.jp',
+  'matsukiyococokara-online.com',
+  'cosme.com',
+  'donki.com',
+  'pokemoncenter-online.com',
+] as const;
+
+export function importHostAllowed(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  return IMPORT_ALLOWED_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
+export function checkImportUrl(raw: string): { ok: true; url: string } | { ok: false; reason: string } {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return { ok: false, reason: 'URL tidak valid' };
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return { ok: false, reason: 'Hanya URL http/https' };
+  if (u.username || u.password || u.port) return { ok: false, reason: 'URL tidak didukung' };
+  if (!importHostAllowed(u.hostname)) {
+    return { ok: false, reason: 'Toko ini belum ada di daftar impor otomatis. Isi data manual, atau minta toko ditambahkan.' };
+  }
+  u.protocol = 'https:';
+  return { ok: true, url: u.toString() };
+}
+
+export const productVariantSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/),
+  label: text(80).pipe(z.string().min(1, 'Nama varian wajib diisi')),
+  priceJpy: z.coerce.number().int().min(0).max(10_000_000),
+  /** Shipping weight per unit including packaging, kg. */
+  weightKg: z.coerce.number().min(0).max(100),
+  /** Packed size per unit, cm (optional). When set, cargo uses max(actual, volumetric) weight like regular orders. */
+  lengthCm: z.coerce.number().min(0).max(300).nullable().default(null),
+  widthCm: z.coerce.number().min(0).max(300).nullable().default(null),
+  heightCm: z.coerce.number().min(0).max(300).nullable().default(null),
+  /** null = not limited (new goods bought on demand); a number for one-off items such as second-hand. */
+  stock: z.coerce.number().int().min(0).max(9999).nullable().default(null),
+});
+export type ProductVariant = z.output<typeof productVariantSchema>;
+
+export const productImagePathPattern = /^products\/[A-Za-z0-9]{6,128}\/[A-Za-z0-9._-]{1,128}$/;
+
+export const productUpdateSchema = z
+  .object({
+    name: text(200).pipe(z.string().min(2, 'Nama produk wajib diisi')),
+    description: optionalText(5000),
+    shopCategory: z.enum(SHOP_CATEGORIES),
+    /** Pricing category key (markup rule), optional. */
+    category: optionalText(50),
+    storeName: optionalText(100),
+    sourceUrl: z.string().max(2000).nullable(),
+    sourceType: z.enum(['online', 'offline']),
+    domesticShippingJpy: z.coerce.number().int().min(0).max(100_000),
+    imagePaths: z.array(z.string().regex(productImagePathPattern)).max(10),
+    variants: z
+      .array(productVariantSchema)
+      .min(1, 'Minimal satu varian')
+      .max(30)
+      .refine((vs) => new Set(vs.map((v) => v.id)).size === vs.length, 'ID varian tidak boleh sama'),
+    adminNotes: optionalText(2000),
+    featured: z.boolean(),
+  })
+  // no defaults above: .partial() would otherwise fill them in and overwrite fields the form did not send
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, 'Tidak ada perubahan');
+
+export const productStatusSchema = z.object({ status: z.enum(PRODUCT_LISTING_STATUSES) });
+
+export const productImportSchema = z.object({
+  url: z
+    .string()
+    .max(2000)
+    .superRefine((v, ctx) => {
+      const r = checkImportUrl(v);
+      if (!r.ok) ctx.addIssue({ code: 'custom', message: r.reason });
+    })
+    .transform((v) => (checkImportUrl(v) as { ok: true; url: string }).url),
+});
+
+export const productManualCreateSchema = z.object({
+  name: optionalText(200),
+  storeName: optionalText(100),
+});
+
+export const cartLineSchema = z.object({
+  productId: z.string().regex(/^[A-Za-z0-9]{6,64}$/),
+  variantId: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/),
+  quantity: z.coerce.number().int().min(1).max(20),
+});
+export type CartLine = z.output<typeof cartLineSchema>;
+
+export const storeCartSchema = z.object({
+  items: z.array(cartLineSchema).min(1, 'Keranjang kosong').max(30, 'Maksimal 30 barang per pesanan'),
+});
+
+export const storeCheckoutSchema = storeCartSchema.extend({
+  customerNotes: optionalText(1000),
+  /** Total the shopper saw; checkout fails if prices changed since, so nobody pays a surprise amount. */
+  expectedTotalIdr: z.coerce.number().int().min(0).optional(),
+});
+
+/** Pricing inputs of one sellable variant. */
+export interface StorePriceInput {
+  priceJpy: number;
+  weightKg: number;
+  lengthCm?: number | null;
+  widthCm?: number | null;
+  heightCm?: number | null;
+  domesticShippingJpy: number;
+  category?: string | null;
+}
+
+/** Packed size of a variant when all three sides are filled in, else null. */
+export function variantDimensions(v: Pick<StorePriceInput, 'lengthCm' | 'widthCm' | 'heightCm'>): Dimensions | null {
+  const { lengthCm, widthCm, heightCm } = v;
+  if (!(lengthCm && widthCm && heightCm && lengthCm > 0 && widthCm > 0 && heightCm > 0)) return null;
+  return { lengthCm, widthCm, heightCm };
+}
+
+/** Weight cargo is charged on for one unit: the larger of actual and volumetric weight (not rounded). */
+export function storeBillableKg(v: Pick<StorePriceInput, 'weightKg' | 'lengthCm' | 'widthCm' | 'heightCm'>, cargo: Pick<CargoSettings, 'volumetricDivisor'>): number {
+  const d = variantDimensions(v);
+  const vol = d && cargo.volumetricDivisor > 0 ? volumetricWeight(d, cargo.volumetricDivisor) : 0;
+  return Math.round(Math.max(v.weightKg, vol) * 1000) / 1000;
+}
+
+/**
+ * Total price shown on the product page for ONE unit: item + markup (tier, per unit) + Japan domestic shipping
+ * + cargo for its own weight (the larger of actual and volumetric), rounded like quotations. Cargo rounding to whole kg and the per-order minimum
+ * are settled in the cart (storeQuote), where they are shown as their own line.
+ */
+export function storeUnitPrice(p: StorePriceInput, pricing: PricingSettings, cargo: CargoSettings): number {
+  const line = priceProductLine({ priceJpy: p.priceJpy, quantity: 1, category: p.category || null }, pricing);
+  const domestic = Math.ceil(p.domesticShippingJpy * quotationRate(pricing));
+  const cargoIdr = Math.ceil(storeBillableKg(p, cargo) * cargo.customerTariffPerKg);
+  return roundUpTo(line.totalIdr + domestic + cargoIdr, pricing.roundingIdr);
+}
+
+export interface StoreQuoteLine extends StorePriceInput {
+  productId: string;
+  variantId: string;
+  name: string;
+  quantity: number;
+}
+
+export interface StoreQuote {
+  quote: QuoteResult;
+  /** Sum of the product-page prices × quantity. */
+  listedTotalIdr: number;
+  /** quote total − listed total: cargo rounded up to whole kg / per-order minimum, plus rounding. */
+  cargoAdjustmentIdr: number;
+  /** Sum of billable weight per unit (max of actual and volumetric) × quantity, before rounding to whole kg. */
+  totalWeightKg: number;
+}
+
+/** Builds the order's quotation from cart lines with the regular quotation engine. */
+export function storeQuote(
+  lines: StoreQuoteLine[],
+  pricing: PricingSettings,
+  cargo: CargoSettings,
+  policy: PaymentPolicy,
+): StoreQuote {
+  if (lines.length === 0) throw new Error('Keranjang kosong');
+  const totalWeightKg = Math.round(lines.reduce((s, l) => s + storeBillableKg(l, cargo) * l.quantity, 0) * 1000) / 1000;
+  const domesticJpy = lines.reduce((s, l) => s + l.domesticShippingJpy * l.quantity, 0);
+  const input: QuoteInput = {
+    items: lines.map((l, i) => ({
+      itemId: `${l.productId}:${l.variantId}`,
+      position: i,
+      name: l.name,
+      quantity: l.quantity,
+      priceJpy: l.priceJpy,
+      category: l.category || null,
+    })),
+    extras: domesticJpy > 0 ? [{ label: 'Ongkir domestik Jepang', amountJpy: domesticJpy }] : [],
+    cargo: { estimatedWeightKg: totalWeightKg, dimensions: null },
+    serviceChargeIdr: 0,
+    serviceChargeLabel: '',
+    adjustment: null,
+  };
+  const quote = buildQuotation(input, pricing, cargo, policy);
+  const listedTotalIdr = lines.reduce((s, l) => s + storeUnitPrice(l, pricing, cargo) * l.quantity, 0);
+  return { quote, listedTotalIdr, cargoAdjustmentIdr: quote.totals.totalIdr - listedTotalIdr, totalWeightKg };
+}
+
+/** URL-safe slug from a product name plus a short unique suffix. */
+export function productSlug(name: string, id: string): string {
+  const base = name
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
+  return `${base || 'produk'}-${id.slice(0, 6).toLowerCase()}`;
+}
+
+/** Public catalog card / detail shapes returned by the API (no JPY, no source link, no internal notes). */
+export interface StoreProductCard {
+  id: string;
+  slug: string;
+  name: string;
+  shopCategory: ShopCategory;
+  storeName: string;
+  imagePath: string | null;
+  fromPriceIdr: number;
+  soldOut: boolean;
+  featured: boolean;
+}
+
+export interface StoreVariantView {
+  id: string;
+  label: string;
+  priceIdr: number;
+  weightKg: number;
+  /** Weight cargo is charged on per unit: the larger of actual and volumetric. */
+  billableKg: number;
+  available: boolean;
+  /** Only when stock is limited and low (≤ 5). */
+  stockLeft: number | null;
+}
+
+export interface StoreProductDetail extends Omit<StoreProductCard, 'imagePath' | 'fromPriceIdr'> {
+  description: string;
+  imagePaths: string[];
+  variants: StoreVariantView[];
+  cargoTariffPerKg: number;
+  minChargeableKg: number;
+}
+
+export interface StoreQuoteView {
+  lines: { productId: string; variantId: string; name: string; quantity: number; unitPriceIdr: number; lineTotalIdr: number }[];
+  listedTotalIdr: number;
+  totalWeightKg: number;
+  chargeableKg: number;
+  cargoAdjustmentIdr: number;
+  totalIdr: number;
+  problems: { productId: string; variantId: string; message: string }[];
+}
