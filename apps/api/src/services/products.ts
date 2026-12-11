@@ -23,6 +23,7 @@ import {
   type StoreProductDetail,
   type StoreQuoteView,
   type productUpdateSchema,
+  type ProductCapture,
   storeBillableKg,
   variantDimensions,
   type storeCheckoutSchema,
@@ -34,7 +35,7 @@ import type { AuthUser } from '../middleware/auth';
 import { writeAudit } from './audit';
 import { guessMarketplace, nextOrderNo } from './orders';
 import { AI_IMAGE_TYPES, getProductAi, type ProductAiResult } from './productAi';
-import { FetchError, productFetcher, type FetchedImage, type FetchedProduct } from './productFetch';
+import { FetchError, findJsonLdProduct, parseProductHtml, productFetcher, rakutenItemCode, type FetchedImage, type FetchedProduct } from './productFetch';
 import { customerView } from './quotations';
 import { toJson } from './serialize';
 import { getCargo, getGeneral, getPricing } from './settings';
@@ -149,15 +150,42 @@ async function runAi(input: Parameters<ReturnType<typeof getProductAi>>[0]) {
   }
 }
 
+/** Facts from a page captured in the admin's browser: structured data first, then what the bookmark read from the page. */
+function capturedProduct(c: ProductCapture): FetchedProduct {
+  const parsed = parseProductHtml(c.html, c.url);
+  const clean = (t: string) => t.replace(/\s+/g, ' ').trim();
+  return {
+    ...parsed,
+    // structured data first; else the visible product heading the bookmark read, cleaner than <title> ("Amazon.co.jp: …")
+    name: (findJsonLdProduct(c.html)?.name ? parsed.name : '') || clean(c.name).slice(0, 300) || parsed.name,
+    priceJpy: parsed.priceJpy ?? (c.priceJpy && c.priceJpy > 0 ? c.priceJpy : null),
+    imageUrls: [...new Set([...parsed.imageUrls, ...c.imageUrls])].slice(0, 8),
+    via: 'browser',
+  };
+}
+
 /** Staff pastes a marketplace link: fetch facts + photos, let AI fill the rest, save a draft. */
-export async function importProduct(actor: AuthUser, url: string, ip?: string) {
+export async function importProduct(actor: AuthUser, url: string, ip?: string, captured?: ProductCapture) {
   const ref = products().doc();
   const notes: string[] = [];
   let fetched: FetchedProduct | null = null;
-  try {
-    fetched = await productFetcher().page(url);
-  } catch (e) {
-    notes.push(`Data dari halaman toko tidak bisa diambil (${e instanceof FetchError ? e.message : 'koneksi gagal'}). Lengkapi manual atau dengan AI.`);
+  if (captured) {
+    fetched = capturedProduct(captured);
+  } else {
+    try {
+      fetched = await productFetcher().page(url);
+    } catch (e) {
+      notes.push(`Data dari halaman toko tidak bisa diambil (${e instanceof FetchError ? e.message : 'koneksi gagal'}). Lengkapi manual atau dengan AI.`);
+    }
+  }
+  if (!captured && fetched && !fetched.name && !fetched.priceJpy && fetched.imageUrls.length === 0) {
+    const info = fetched.pageInfo;
+    notes.push(
+      `Halaman toko terbuka${info ? ` (${Math.round(info.bytes / 1024)} KB${info.title ? `, judul "${info.title}"` : ', tanpa judul'})` : ''} tetapi tidak berisi data produk. ` +
+        'Kemungkinan toko memblokir server atau data dimuat lewat JavaScript. Lengkapi manual' +
+        ', atau pakai tombol "Kirim ke Sora" dari browser Anda' +
+        (rakutenItemCode(url) ? ', atau isi RAKUTEN_APP_ID dan RAKUTEN_ACCESS_KEY agar memakai API resmi Rakuten.' : '.'),
+    );
   }
 
   const images: FetchedImage[] = [];
@@ -181,7 +209,7 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string) {
       url,
       storeName: fetched?.storeName || guessMarketplace(url),
       originalName: fetched?.name ?? '',
-      originalDescription: fetched?.description ?? '',
+      originalDescription: [fetched?.description ?? '', captured?.pageText ? `Teks halaman:\n${captured.pageText}` : ''].filter(Boolean).join('\n\n'),
       knownPriceJpy: fetched?.priceJpy ?? null,
       images: images.slice(0, 3),
     });
@@ -229,6 +257,7 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string) {
     productId: ref.id,
     url,
     fetched: fetched ?? null,
+    pageText: captured?.pageText ?? null,
     ai: r ?? null,
     aiModel: ai?.model ?? null,
     aiUsage: ai?.usage ?? null,

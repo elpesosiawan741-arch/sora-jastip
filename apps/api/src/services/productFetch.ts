@@ -19,6 +19,8 @@ export interface FetchedProduct {
   shippingIncluded: boolean | null;
   /** 'rakuten_api' | 'page' */
   via: string;
+  /** What the page looked like when read (to tell a blocked/empty page from a parsing gap). */
+  pageInfo?: { bytes: number; title: string };
 }
 
 export interface FetchedImage {
@@ -138,7 +140,7 @@ function toPrice(v: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
 }
 
-function findJsonLdProduct(html: string): Record<string, any> | null {
+export function findJsonLdProduct(html: string): Record<string, any> | null {
   const scripts = html.match(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi) ?? [];
   const visit = (node: any): Record<string, any> | null => {
     if (!node || typeof node !== 'object') return null;
@@ -228,7 +230,11 @@ async function rakutenApi(url: string): Promise<FetchedProduct | null> {
   api.searchParams.set('itemCode', code);
   api.searchParams.set('formatVersion', '2');
   const res = await fetch(api, { signal: AbortSignal.timeout(12_000) });
-  if (!res.ok) throw new FetchError(`API Rakuten membalas HTTP ${res.status}`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    const hint = res.status === 400 || res.status === 401 || res.status === 403 ? ' (cek RAKUTEN_APP_ID / RAKUTEN_ACCESS_KEY dan domain yang didaftarkan)' : '';
+    throw new FetchError(`API Rakuten membalas HTTP ${res.status}${hint}${body ? `: ${body.slice(0, 120)}` : ''}`);
+  }
   const json = (await res.json()) as { items?: Record<string, any>[] };
   const it = json.items?.[0];
   if (!it) return null;
@@ -250,11 +256,16 @@ async function rakutenApi(url: string): Promise<FetchedProduct | null> {
 
 export const liveFetcher: ProductFetcher = {
   async page(url) {
-    const viaApi = await rakutenApi(url).catch(() => null);
+    // With Rakuten keys set, an API failure is reported as is: the page fallback is blocked for servers anyway.
+    const viaApi = await rakutenApi(url).catch((e) => {
+      throw e instanceof FetchError ? e : new FetchError('API Rakuten tidak bisa dihubungi');
+    });
     if (viaApi) return viaApi;
     const res = await safeGet(url, importHostAllowed, 'text/html,application/xhtml+xml');
-    const html = decode(await readCapped(res, PAGE_LIMIT), res.headers.get('content-type') ?? '');
-    return { ...parseProductHtml(html, url), via: 'page' };
+    const buf = await readCapped(res, PAGE_LIMIT);
+    const html = decode(buf, res.headers.get('content-type') ?? '');
+    const title = unescapeHtml(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? '').slice(0, 120);
+    return { ...parseProductHtml(html, url), via: 'page', pageInfo: { bytes: buf.length, title } };
   },
   async image(url) {
     const res = await safeGet(url, () => true, 'image/avif,image/webp,image/png,image/jpeg,*/*;q=0.5');

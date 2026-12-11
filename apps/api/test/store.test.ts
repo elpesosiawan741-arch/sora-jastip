@@ -36,6 +36,9 @@ beforeAll(async () => {
     async page(url) {
       pageCalls++;
       if (url.includes('broken')) throw new Error('down');
+      if (url.includes('blank')) {
+        return { name: '', description: '', priceJpy: null, imageUrls: [], storeName: '', available: null, shippingIncluded: null, via: 'page', pageInfo: { bytes: 2048, title: '' } };
+      }
       return {
         name: '東京ばな奈 8個入',
         description: 'バナナカスタード',
@@ -135,6 +138,37 @@ describe('admin catalog', () => {
     expect(r.body.importNotes[0]).toContain('tidak bisa diambil');
     expect(r.body.problems).toContain('belum ada foto');
     await request(app).post(`/api/v1/admin/products/${r.body.id}/status`).set(bearer(orderAdmin)).send({ status: 'published' }).expect(409);
+  });
+
+  it('a page with no product data says so and points to the Rakuten API', async () => {
+    const r = await request(app).post('/api/v1/admin/products/import').set(bearer(orderAdmin)).send({ url: 'https://item.rakuten.co.jp/blank/1/' }).expect(201);
+    expect(r.body.importNotes.join(' ')).toContain('tidak berisi data produk');
+    expect(r.body.importNotes.join(' ')).toContain('RAKUTEN_APP_ID');
+  });
+
+  it('a page captured in the admin browser becomes a draft without fetching the page', async () => {
+    const before = pageCalls;
+    const html =
+      '<title>Amazon.co.jp: ソニー PS5</title><meta property="og:image" content="https://m.media-amazon.com/images/I/og.jpg">';
+    const r = await request(app)
+      .post('/api/v1/admin/products/import-page')
+      .set(bearer(orderAdmin))
+      .send({
+        url: 'https://www.amazon.co.jp/dp/B0GP9QHQ3Y?ref=x',
+        html,
+        name: 'ソニー PlayStation 5 デジタル・エディション',
+        priceJpy: 55000,
+        imageUrls: ['https://m.media-amazon.com/images/I/main.jpg'],
+        pageText: '梱包サイズ 45 x 40 x 15 cm; 4.5 kg',
+      })
+      .expect(201);
+    expect(pageCalls).toBe(before);
+    expect(r.body.variants[0].priceJpy).toBe(55000);
+    expect(r.body.fieldSources.priceJpy).toBe('marketplace');
+    expect(r.body.imagePaths.length).toBeGreaterThan(0);
+    expect(r.body.originalName).toContain('PlayStation 5');
+    await request(app).post('/api/v1/admin/products/import-page').set(bearer(orderAdmin)).send({ url: 'https://evil.example/x', html: '' }).expect(400);
+    await request(app).post('/api/v1/admin/products/import-page').set(bearer(japanOps)).send({ url: 'https://www.amazon.co.jp/dp/X' }).expect(403);
   });
 
   it('staff corrections are marked manual and kept when AI runs again', async () => {
