@@ -20,6 +20,8 @@ import { ReportsPage } from './pages/Reports';
 import { ExpensesPage } from './pages/Expenses';
 import { LedgerPage } from './pages/Ledger';
 import { LegalSettingsPage } from './pages/LegalSettings';
+import { ProductsPage } from './pages/Products';
+import { ProductEditPage } from './pages/ProductEdit';
 
 function RequireStaff({ children }: { children: ReactNode }) {
   const { user, role, loading } = useAuth();
@@ -50,6 +52,8 @@ export function App() {
         <Route index element={<DashboardPage />} />
         <Route path="orders" element={<Gate permission="orders.read"><OrdersPage /></Gate>} />
         <Route path="orders/:id" element={<Gate permission="orders.read"><OrderDetailPage /></Gate>} />
+        <Route path="products" element={<Gate permission="products.read"><ProductsPage /></Gate>} />
+        <Route path="products/:id" element={<Gate permission="products.read"><ProductEditPage /></Gate>} />
         <Route path="payments" element={<Gate permission="payments.read"><PaymentsPage /></Gate>} />
         <Route path="shipments" element={<Gate permission="orders.read"><ShipmentsPage /></Gate>} />
         <Route path="reports" element={<Gate permission="reports.read"><ReportsPage /></Gate>} />

@@ -5,6 +5,7 @@ import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { WhatsAppFloat } from '../components/WhatsAppFloat';
 import { usePublicSettings } from '../usePublicSettings';
+import { ProductCard, useCatalog } from './Store';
 
 const steps = [
   { title: 'Kirim link produk', body: 'Tempel link dari toko atau marketplace Jepang. Tambahkan ukuran, warna, jumlah, dan catatan. Bisa banyak produk sekaligus.' },
@@ -59,6 +60,34 @@ const faqs: { q: string; a: string; link?: { to: string; label: string } }[] = [
   },
 ];
 
+function FeaturedProducts() {
+  const { data } = useCatalog();
+  const available = (data?.products ?? []).filter((p) => !p.soldOut);
+  const featured = available.filter((p) => p.featured);
+  const shown = (featured.length >= 4 ? featured : [...featured, ...available.filter((p) => !p.featured)]).slice(0, 8);
+  if (shown.length === 0) return null;
+  return (
+    <section id="toko" className="scroll-mt-20 py-14 sm:py-16">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-3xl font-bold tracking-tight text-ink-900">Produk pilihan</h2>
+            <p className="mt-2 max-w-2xl text-ink-600">Barang Jepang siap dipesan dengan harga total sudah termasuk ongkir ke Indonesia.</p>
+          </div>
+          <Link to="/toko" className={buttonClass('secondary')}>
+            Lihat semua di Toko
+          </Link>
+        </div>
+        <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
+          {shown.map((p) => (
+            <ProductCard key={p.id} p={p} />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function LandingPage() {
   const settings = usePublicSettings();
   const wa = settings?.whatsappNumber ? whatsappLink(settings.whatsappNumber, 'Halo Sora Jastip, saya mau tanya tentang titip beli dari Jepang.') : null;
@@ -89,6 +118,9 @@ export function LandingPage() {
               <Link to="/akun/request-baru" className={buttonClass('primary', 'lg')}>
                 Kirim Request Produk
               </Link>
+              <Link to="/toko" className={buttonClass('secondary', 'lg')}>
+                Belanja di Toko
+              </Link>
               {wa && (
                 <a href={wa} target="_blank" rel="noopener noreferrer" className={buttonClass('secondary', 'lg')}>
                   <WhatsAppIcon className="h-5 w-5 text-[#1f9d55]" />
@@ -100,6 +132,8 @@ export function LandingPage() {
           </div>
         </div>
       </section>
+
+      <FeaturedProducts />
 
       {/* How it works */}
       <section id="cara-kerja" className="scroll-mt-20 py-16 sm:py-20">

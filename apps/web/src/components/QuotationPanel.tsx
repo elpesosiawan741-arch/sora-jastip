@@ -141,10 +141,12 @@ function QuotationCard({ order, q }: { order: OrderDoc; q: QuotationDoc }) {
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold">Penawaran harga{q.version > 1 ? ` (revisi ${q.version - 1})` : ''}</h2>
+          <h2 className="text-lg font-semibold">
+            {order.source === 'store' ? 'Rincian tagihan' : `Penawaran harga${q.version > 1 ? ` (revisi ${q.version - 1})` : ''}`}
+          </h2>
           {open && <p className="text-sm text-ink-600">Berlaku sampai {formatDateTime(q.expiresAt)}</p>}
         </div>
-        {!open && (
+        {!open && order.source !== 'store' && (
           <span className="rounded-full bg-ink-100 px-3 py-1 text-xs font-medium text-ink-700">
             {q.status === 'accepted' ? 'Disetujui' : q.status === 'rejected' ? 'Ditolak' : q.status === 'expired' ? 'Kedaluwarsa' : 'Tidak berlaku'}
           </span>

@@ -25,7 +25,7 @@ export function configFromEnv(env: Record<string, string | undefined>): ClientCo
   };
 }
 
-let services: { app: FirebaseApp; auth: Auth; db: Firestore; storage: FirebaseStorage } | null = null;
+let services: { app: FirebaseApp; auth: Auth; db: Firestore; storage: FirebaseStorage; storageBase: string } | null = null;
 
 export function initFirebase(config: ClientConfig) {
   if (services) return services;
@@ -33,17 +33,25 @@ export function initFirebase(config: ClientConfig) {
   const auth = getAuth(app);
   const db = getFirestore(app);
   const storage = getStorage(app);
+  let storageBase = 'https://firebasestorage.googleapis.com';
   if (config.useEmulators) {
     const host = typeof location !== 'undefined' ? location.hostname : '127.0.0.1';
+    storageBase = `http://${host}:9199`;
     connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
     connectFirestoreEmulator(db, host, 8080);
     connectStorageEmulator(storage, host, 9199);
   }
-  services = { app, auth, db, storage };
+  services = { app, auth, db, storage, storageBase };
   return services;
 }
 
 export function fb() {
   if (!services) throw new Error('initFirebase() must be called first');
   return services;
+}
+
+/** Direct URL of a publicly readable Storage file (shop product photos); no token round-trip. */
+export function publicStorageUrl(path: string): string {
+  const { app, storageBase } = fb();
+  return `${storageBase}/v0/b/${app.options.storageBucket}/o/${encodeURIComponent(path)}?alt=media`;
 }

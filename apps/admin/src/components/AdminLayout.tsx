@@ -6,6 +6,7 @@ import { hasPermission, ROLE_LABELS, type Permission } from '@sora/shared';
 const nav: { to: string; label: string; permission?: Permission; end?: boolean }[] = [
   { to: '/', label: 'Beranda', end: true },
   { to: '/orders', label: 'Order', permission: 'orders.read' },
+  { to: '/products', label: 'Produk Toko', permission: 'products.read' },
   { to: '/payments', label: 'Pembayaran', permission: 'payments.read' },
   { to: '/shipments', label: 'Batch Kirim', permission: 'orders.read' },
   { to: '/reports', label: 'Laporan Keuangan', permission: 'reports.read' },

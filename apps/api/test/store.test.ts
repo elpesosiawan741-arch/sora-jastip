@@ -235,7 +235,7 @@ describe('cart and checkout', () => {
     expect(q.status).toBe('accepted');
     expect(q.cargo.chargeableKg).toBe(1);
     const items = await db().collection('orders').doc(orderId).collection('items').get();
-    expect(items.docs[0]!.data()).toMatchObject({ priceJpy: 3000, productId, productStatus: 'waiting_for_purchase', url: 'https://jp.mercari.com/item/m1' });
+    expect(items.docs[0]!.data()).toMatchObject({ priceJpy: 3000, productId, productStatus: 'waiting_for_purchase', url: '' });
     expect(q.lines[0].itemId).toBe(items.docs[0]!.id);
     // the one-off item is now sold out
     const detail = await request(app).get(`/api/v1/store/products/${slug}`).expect(200);

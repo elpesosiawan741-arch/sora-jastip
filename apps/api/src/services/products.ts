@@ -623,7 +623,8 @@ export async function checkoutStore(user: AuthUser, input: Checkout) {
       const itemRef = orderRef.collection('items').doc();
       itemIds.push(itemRef.id);
       tx.set(itemRef, {
-        url: r.product!.sourceUrl ?? '',
+        // the source link stays with staff (product page in the dashboard), not on the customer-readable item
+        url: '',
         name: q.lines[position]!.name,
         quantity: r.line.quantity,
         size: '',
