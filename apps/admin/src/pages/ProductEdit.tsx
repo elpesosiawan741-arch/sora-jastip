@@ -314,7 +314,7 @@ export function ProductEditPage() {
               </p>
             </div>
             <div className="overflow-x-auto">
-              <table className="min-w-full text-sm">
+              <table className="w-full min-w-[54rem] text-sm">
                 <thead className="text-left text-xs uppercase tracking-wide text-ink-500">
                   <tr>
                     <th className="py-2 pr-2">Varian</th>
@@ -337,10 +337,10 @@ export function ProductEditPage() {
                         <Input value={v.label} onChange={(e) => setVariant(i, { label: e.target.value })} disabled={!canWrite} aria-label="Nama varian" className="min-w-32" />
                       </td>
                       <td className="px-2 py-1.5">
-                        <Input type="number" min={0} value={Number.isFinite(v.priceJpy) ? v.priceJpy || '' : ''} onChange={(e) => setVariant(i, { priceJpy: num(e.target.value) })} disabled={!canWrite} aria-label="Harga JPY" className="w-28" />
+                        <Input type="number" min={0} value={Number.isFinite(v.priceJpy) ? v.priceJpy || '' : ''} onChange={(e) => setVariant(i, { priceJpy: num(e.target.value) })} disabled={!canWrite} aria-label="Harga JPY" className="w-28 min-w-[7rem]" />
                       </td>
                       <td className="px-2 py-1.5">
-                        <Input type="number" min={0} step="0.01" value={Number.isFinite(v.weightKg) ? v.weightKg || '' : ''} onChange={(e) => setVariant(i, { weightKg: num(e.target.value) })} disabled={!canWrite} aria-label="Berat kg" className="w-24" />
+                        <Input type="number" min={0} step="0.01" value={Number.isFinite(v.weightKg) ? v.weightKg || '' : ''} onChange={(e) => setVariant(i, { weightKg: num(e.target.value) })} disabled={!canWrite} aria-label="Berat kg" className="w-24 min-w-[6rem]" />
                       </td>
                       <td className="px-2 py-1.5">
                         <div className="flex items-center gap-1">
@@ -355,7 +355,7 @@ export function ProductEditPage() {
                                 onChange={(e) => setVariant(i, { [k]: e.target.value === '' ? null : num(e.target.value) })}
                                 disabled={!canWrite}
                                 aria-label={label}
-                                className="w-16"
+                                className="w-20 min-w-[5rem] px-2"
                               />
                             </span>
                           ))}
@@ -370,7 +370,7 @@ export function ProductEditPage() {
                           onChange={(e) => setVariant(i, { stock: e.target.value === '' ? null : num(e.target.value) })}
                           disabled={!canWrite}
                           aria-label="Stok"
-                          className="w-20"
+                          className="w-20 min-w-[5rem] px-2"
                         />
                       </td>
                       <td className="whitespace-nowrap px-2 py-3">

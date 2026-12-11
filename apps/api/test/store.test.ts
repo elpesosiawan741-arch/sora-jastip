@@ -36,6 +36,9 @@ beforeAll(async () => {
     async page(url) {
       pageCalls++;
       if (url.includes('broken')) throw new Error('down');
+      if (url.includes('blank')) {
+        return { name: '', description: '', priceJpy: null, imageUrls: [], storeName: '', available: null, shippingIncluded: null, via: 'page', pageInfo: { bytes: 2048, title: '' } };
+      }
       return {
         name: '東京ばな奈 8個入',
         description: 'バナナカスタード',
@@ -135,6 +138,12 @@ describe('admin catalog', () => {
     expect(r.body.importNotes[0]).toContain('tidak bisa diambil');
     expect(r.body.problems).toContain('belum ada foto');
     await request(app).post(`/api/v1/admin/products/${r.body.id}/status`).set(bearer(orderAdmin)).send({ status: 'published' }).expect(409);
+  });
+
+  it('a page with no product data says so and points to the Rakuten API', async () => {
+    const r = await request(app).post('/api/v1/admin/products/import').set(bearer(orderAdmin)).send({ url: 'https://item.rakuten.co.jp/blank/1/' }).expect(201);
+    expect(r.body.importNotes.join(' ')).toContain('tidak berisi data produk');
+    expect(r.body.importNotes.join(' ')).toContain('RAKUTEN_APP_ID');
   });
 
   it('staff corrections are marked manual and kept when AI runs again', async () => {

@@ -19,6 +19,8 @@ export interface FetchedProduct {
   shippingIncluded: boolean | null;
   /** 'rakuten_api' | 'page' */
   via: string;
+  /** What the page looked like when read (to tell a blocked/empty page from a parsing gap). */
+  pageInfo?: { bytes: number; title: string };
 }
 
 export interface FetchedImage {
@@ -253,8 +255,10 @@ export const liveFetcher: ProductFetcher = {
     const viaApi = await rakutenApi(url).catch(() => null);
     if (viaApi) return viaApi;
     const res = await safeGet(url, importHostAllowed, 'text/html,application/xhtml+xml');
-    const html = decode(await readCapped(res, PAGE_LIMIT), res.headers.get('content-type') ?? '');
-    return { ...parseProductHtml(html, url), via: 'page' };
+    const buf = await readCapped(res, PAGE_LIMIT);
+    const html = decode(buf, res.headers.get('content-type') ?? '');
+    const title = unescapeHtml(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? '').slice(0, 120);
+    return { ...parseProductHtml(html, url), via: 'page', pageInfo: { bytes: buf.length, title } };
   },
   async image(url) {
     const res = await safeGet(url, () => true, 'image/avif,image/webp,image/png,image/jpeg,*/*;q=0.5');

@@ -34,7 +34,7 @@ import type { AuthUser } from '../middleware/auth';
 import { writeAudit } from './audit';
 import { guessMarketplace, nextOrderNo } from './orders';
 import { AI_IMAGE_TYPES, getProductAi, type ProductAiResult } from './productAi';
-import { FetchError, productFetcher, type FetchedImage, type FetchedProduct } from './productFetch';
+import { FetchError, productFetcher, rakutenItemCode, type FetchedImage, type FetchedProduct } from './productFetch';
 import { customerView } from './quotations';
 import { toJson } from './serialize';
 import { getCargo, getGeneral, getPricing } from './settings';
@@ -158,6 +158,14 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string) {
     fetched = await productFetcher().page(url);
   } catch (e) {
     notes.push(`Data dari halaman toko tidak bisa diambil (${e instanceof FetchError ? e.message : 'koneksi gagal'}). Lengkapi manual atau dengan AI.`);
+  }
+  if (fetched && !fetched.name && !fetched.priceJpy && fetched.imageUrls.length === 0) {
+    const info = fetched.pageInfo;
+    notes.push(
+      `Halaman toko terbuka${info ? ` (${Math.round(info.bytes / 1024)} KB${info.title ? `, judul "${info.title}"` : ', tanpa judul'})` : ''} tetapi tidak berisi data produk. ` +
+        'Kemungkinan toko memblokir server atau data dimuat lewat JavaScript. Lengkapi manual' +
+        (rakutenItemCode(url) ? ', atau isi RAKUTEN_APP_ID dan RAKUTEN_ACCESS_KEY agar memakai API resmi Rakuten.' : '.'),
+    );
   }
 
   const images: FetchedImage[] = [];
