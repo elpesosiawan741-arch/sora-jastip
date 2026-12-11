@@ -230,7 +230,11 @@ async function rakutenApi(url: string): Promise<FetchedProduct | null> {
   api.searchParams.set('itemCode', code);
   api.searchParams.set('formatVersion', '2');
   const res = await fetch(api, { signal: AbortSignal.timeout(12_000) });
-  if (!res.ok) throw new FetchError(`API Rakuten membalas HTTP ${res.status}`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    const hint = res.status === 400 || res.status === 401 || res.status === 403 ? ' (cek RAKUTEN_APP_ID / RAKUTEN_ACCESS_KEY dan domain yang didaftarkan)' : '';
+    throw new FetchError(`API Rakuten membalas HTTP ${res.status}${hint}${body ? `: ${body.slice(0, 120)}` : ''}`);
+  }
   const json = (await res.json()) as { items?: Record<string, any>[] };
   const it = json.items?.[0];
   if (!it) return null;
@@ -252,7 +256,10 @@ async function rakutenApi(url: string): Promise<FetchedProduct | null> {
 
 export const liveFetcher: ProductFetcher = {
   async page(url) {
-    const viaApi = await rakutenApi(url).catch(() => null);
+    // With Rakuten keys set, an API failure is reported as is: the page fallback is blocked for servers anyway.
+    const viaApi = await rakutenApi(url).catch((e) => {
+      throw e instanceof FetchError ? e : new FetchError('API Rakuten tidak bisa dihubungi');
+    });
     if (viaApi) return viaApi;
     const res = await safeGet(url, importHostAllowed, 'text/html,application/xhtml+xml');
     const buf = await readCapped(res, PAGE_LIMIT);
