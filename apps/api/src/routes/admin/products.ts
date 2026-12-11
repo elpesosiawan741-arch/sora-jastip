@@ -46,7 +46,17 @@ adminProductsRouter.post('/', requirePermission('products.write'), async (req, r
 const previewSchema = z.object({
   domesticShippingJpy: z.coerce.number().int().min(0).max(100_000).default(0),
   category: z.string().max(50).default(''),
-  variants: z.array(z.object({ priceJpy: z.coerce.number().min(0).max(10_000_000), weightKg: z.coerce.number().min(0).max(100) })).max(30),
+  variants: z
+    .array(
+      z.object({
+        priceJpy: z.coerce.number().min(0).max(10_000_000),
+        weightKg: z.coerce.number().min(0).max(100),
+        lengthCm: z.coerce.number().min(0).max(300).nullable().optional(),
+        widthCm: z.coerce.number().min(0).max(300).nullable().optional(),
+        heightCm: z.coerce.number().min(0).max(300).nullable().optional(),
+      }),
+    )
+    .max(30),
 });
 
 adminProductsRouter.post('/price-preview', requirePermission('products.read'), async (req, res) => {

@@ -36,6 +36,11 @@ sama: barang, ongkir domestik, dan kargo dari total berat (dibulatkan per kg, mi
 harga etalase ditampilkan sebagai *Penyesuaian berat kargo*. Harga selalu dihitung ulang di server; bila kurs atau
 tarif berubah sejak keranjang dibuka, checkout ditolak dan pelanggan melihat total baru.
 
+"Berat" di sini adalah berat tagih per unit: yang lebih besar antara berat asli dan berat volume
+(P×L×T kemasan ÷ pembagi volume di Setting Kargo), sama seperti pesanan biasa. Ukuran kemasan per varian diisi AI
+saat impor (ditandai "AI, mohon cek") dan bisa dikoreksi admin; bila salah satu sisi kosong, hanya berat asli dipakai.
+Berat aktual saat ditimbang di gudang tetap mengikuti aturan toleransi 5% (S3).
+
 ## Keamanan
 
 - Server hanya mengambil halaman dari domain di `IMPORT_ALLOWED_DOMAINS` (`packages/shared/src/store.ts`); setiap

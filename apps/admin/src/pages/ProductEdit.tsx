@@ -51,6 +51,13 @@ function toForm(p: AdminProduct): Form {
 }
 
 const num = (s: string) => (s.trim() === '' ? NaN : Number(s));
+/** Size inputs: empty or 0 = not filled in (null). */
+const cm = (n: number | null | undefined) => (n != null && Number.isFinite(n) && n > 0 ? n : null);
+const SIZE_FIELDS = [
+  ['lengthCm', 'Panjang cm'],
+  ['widthCm', 'Lebar cm'],
+  ['heightCm', 'Tinggi cm'],
+] as const;
 
 export function ProductEditPage() {
   const { id = '' } = useParams();
@@ -64,7 +71,7 @@ export function ProductEditPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [preview, setPreview] = useState<(number | null)[]>([]);
+  const [preview, setPreview] = useState<{ priceIdr: number | null; billableKg: number }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const product = res.data;
@@ -76,15 +83,21 @@ export function ProductEditPage() {
   }, [product]);
 
   // live price preview while editing
-  const previewKey = form ? JSON.stringify([form.domesticShippingJpy, form.category, form.variants.map((v) => [v.priceJpy, v.weightKg])]) : '';
+  const previewKey = form ? JSON.stringify([form.domesticShippingJpy, form.category, form.variants.map((v) => [v.priceJpy, v.weightKg, v.lengthCm, v.widthCm, v.heightCm])]) : '';
   useEffect(() => {
     if (!form) return;
     const t = setTimeout(() => {
-      api<{ prices: (number | null)[] }>('/admin/products/price-preview', {
+      api<{ prices: { priceIdr: number | null; billableKg: number }[] }>('/admin/products/price-preview', {
         body: {
           domesticShippingJpy: Number.isFinite(form.domesticShippingJpy) ? form.domesticShippingJpy : 0,
           category: form.category,
-          variants: form.variants.map((v) => ({ priceJpy: Number.isFinite(v.priceJpy) ? v.priceJpy : 0, weightKg: Number.isFinite(v.weightKg) ? v.weightKg : 0 })),
+          variants: form.variants.map((v) => ({
+            priceJpy: Number.isFinite(v.priceJpy) ? v.priceJpy : 0,
+            weightKg: Number.isFinite(v.weightKg) ? v.weightKg : 0,
+            lengthCm: cm(v.lengthCm),
+            widthCm: cm(v.widthCm),
+            heightCm: cm(v.heightCm),
+          })),
         },
       })
         .then((r) => setPreview(r.prices))
@@ -135,6 +148,9 @@ export function ProductEditPage() {
               label: v.label,
               priceJpy: Number.isFinite(v.priceJpy) ? v.priceJpy : 0,
               weightKg: Number.isFinite(v.weightKg) ? v.weightKg : 0,
+              lengthCm: cm(v.lengthCm),
+              widthCm: cm(v.widthCm),
+              heightCm: cm(v.heightCm),
               stock: v.stock == null || !Number.isFinite(v.stock) ? null : v.stock,
             })),
           },
@@ -293,7 +309,7 @@ export function ProductEditPage() {
                 <SourceTag source={src.priceJpy} />
               </h2>
               <p className="text-sm text-ink-600">
-                Harga total = harga JPY × kurs + markup + ongkir domestik + kargo sesuai berat. Stok kosong = tidak dibatasi (dibeli saat ada pesanan); isi 1 untuk
+                Harga total = harga JPY × kurs + markup + ongkir domestik + kargo sesuai berat. Kargo memakai yang lebih besar antara berat asli dan berat volume (P×L×T ÷ pembagi di Setting Kargo), sama seperti pesanan biasa. Ukuran kosong = hanya berat asli. Stok kosong = tidak dibatasi (dibeli saat ada pesanan); isi 1 untuk
                 barang bekas atau satu-satunya.
               </p>
             </div>
@@ -305,6 +321,9 @@ export function ProductEditPage() {
                     <th className="px-2 py-2">Harga JPY</th>
                     <th className="px-2 py-2">
                       Berat kg <SourceTag source={src.weightKg} />
+                    </th>
+                    <th className="px-2 py-2">
+                      Ukuran kemasan cm (P×L×T) <SourceTag source={src.sizeCm} />
                     </th>
                     <th className="px-2 py-2">Stok</th>
                     <th className="px-2 py-2">Harga di toko</th>
@@ -324,6 +343,25 @@ export function ProductEditPage() {
                         <Input type="number" min={0} step="0.01" value={Number.isFinite(v.weightKg) ? v.weightKg || '' : ''} onChange={(e) => setVariant(i, { weightKg: num(e.target.value) })} disabled={!canWrite} aria-label="Berat kg" className="w-24" />
                       </td>
                       <td className="px-2 py-1.5">
+                        <div className="flex items-center gap-1">
+                          {SIZE_FIELDS.map(([k, label], j) => (
+                            <span key={k} className="flex items-center gap-1">
+                              {j > 0 && <span className="text-ink-400">×</span>}
+                              <Input
+                                type="number"
+                                min={0}
+                                step="0.1"
+                                value={v[k] != null && Number.isFinite(v[k]) ? v[k]! || '' : ''}
+                                onChange={(e) => setVariant(i, { [k]: e.target.value === '' ? null : num(e.target.value) })}
+                                disabled={!canWrite}
+                                aria-label={label}
+                                className="w-16"
+                              />
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-2 py-1.5">
                         <Input
                           type="number"
                           min={0}
@@ -335,7 +373,12 @@ export function ProductEditPage() {
                           className="w-20"
                         />
                       </td>
-                      <td className="whitespace-nowrap px-2 py-3 font-semibold">{preview[i] != null ? formatIdr(preview[i]!) : <span className="font-normal text-ink-400">-</span>}</td>
+                      <td className="whitespace-nowrap px-2 py-3">
+                        <div className="font-semibold">{preview[i]?.priceIdr != null ? formatIdr(preview[i]!.priceIdr!) : <span className="font-normal text-ink-400">-</span>}</div>
+                        {preview[i] && preview[i]!.billableKg > (Number.isFinite(v.weightKg) ? v.weightKg : 0) + 1e-9 && (
+                          <div className="text-xs text-amber-700">Kargo dihitung {preview[i]!.billableKg.toLocaleString('id-ID')} kg (berat volume)</div>
+                        )}
+                      </td>
                       <td className="py-1.5">
                         {canWrite && form.variants.length > 1 && (
                           <button type="button" className="rounded-lg px-2 py-2 text-ink-500 hover:bg-ink-100" aria-label="Hapus varian" onClick={() => set('variants', form.variants.filter((_, j) => j !== i))}>
@@ -355,7 +398,13 @@ export function ProductEditPage() {
                 onClick={() =>
                   set('variants', [
                     ...form.variants,
-                    { id: `v${Date.now().toString(36)}`, label: '', priceJpy: form.variants[0]?.priceJpy ?? 0, weightKg: form.variants[0]?.weightKg ?? 0, stock: null, priceIdr: null },
+                    { id: `v${Date.now().toString(36)}`, label: '', priceJpy: form.variants[0]?.priceJpy ?? 0, weightKg: form.variants[0]?.weightKg ?? 0,
+                      lengthCm: form.variants[0]?.lengthCm ?? null,
+                      widthCm: form.variants[0]?.widthCm ?? null,
+                      heightCm: form.variants[0]?.heightCm ?? null,
+                      stock: null,
+                      priceIdr: null,
+                    },
                   ])
                 }
               >

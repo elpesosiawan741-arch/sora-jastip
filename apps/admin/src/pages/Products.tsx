@@ -25,7 +25,18 @@ export interface AdminProduct {
   sourceType: 'online' | 'offline';
   domesticShippingJpy: number;
   imagePaths: string[];
-  variants: { id: string; label: string; priceJpy: number; weightKg: number; stock: number | null; priceIdr: number | null }[];
+  variants: {
+    id: string;
+    label: string;
+    priceJpy: number;
+    weightKg: number;
+    lengthCm?: number | null;
+    widthCm?: number | null;
+    heightCm?: number | null;
+    stock: number | null;
+    priceIdr: number | null;
+    billableKg?: number;
+  }[];
   adminNotes: string;
   featured: boolean;
   status: ProductListingStatus;

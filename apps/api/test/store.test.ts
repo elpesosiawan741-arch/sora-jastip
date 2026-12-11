@@ -61,6 +61,7 @@ beforeAll(async () => {
         descriptionId: 'Kue bolu isi krim pisang khas Tokyo.',
         shopCategory: 'snack',
         unitWeightKg: 0.3,
+        packageSizeCm: { lengthCm: 20, widthCm: 15, heightCm: 6 },
         priceJpy: input.originalName ? null : 110,
         prohibitedRisk: 'none',
         prohibitedNote: '',
@@ -118,9 +119,10 @@ describe('admin catalog', () => {
       shopCategory: 'snack',
       storeName: 'Tokyo Banana Shop',
       sourceType: 'online',
-      fieldSources: { name: 'ai', priceJpy: 'marketplace', weightKg: 'ai', imagePaths: 'marketplace' },
+      fieldSources: { name: 'ai', priceJpy: 'marketplace', weightKg: 'ai', sizeCm: 'ai', imagePaths: 'marketplace' },
     });
-    expect(r.body.variants[0]).toMatchObject({ priceJpy: 1200, weightKg: 0.3, stock: null });
+    // AI size 20×15×6 cm = 0.36 kg volumetric, heavier than 0.3 kg actual
+    expect(r.body.variants[0]).toMatchObject({ priceJpy: 1200, weightKg: 0.3, lengthCm: 20, widthCm: 15, heightCm: 6, billableKg: 0.36, stock: null });
     expect(r.body.variants[0].priceIdr).toBeGreaterThan(0);
     expect(r.body.imagePaths).toHaveLength(1);
     expect(r.body.imagePaths[0]).toMatch(new RegExp(`^products/${productId}/`));
@@ -142,8 +144,17 @@ describe('admin catalog', () => {
       .send({ name: 'Tokyo Banana Original 8 pcs', domesticShippingJpy: 0 })
       .expect(200);
     expect(r.body.fieldSources.name).toBe('manual');
+    const v = r.body.variants[0];
+    const sized = await request(app)
+      .patch(`/api/v1/admin/products/${productId}`)
+      .set(bearer(orderAdmin))
+      .send({ variants: [{ id: v.id, label: v.label, priceJpy: v.priceJpy, weightKg: v.weightKg, lengthCm: 10, widthCm: 10, heightCm: 5, stock: null }] })
+      .expect(200);
+    expect(sized.body.fieldSources.sizeCm).toBe('manual');
+    expect(sized.body.variants[0]).toMatchObject({ lengthCm: 10, billableKg: 0.3 });
     const again = await request(app).post(`/api/v1/admin/products/${productId}/ai`).set(bearer(orderAdmin)).expect(200);
     expect(again.body.name).toBe('Tokyo Banana Original 8 pcs');
+    expect(again.body.variants[0]).toMatchObject({ lengthCm: 10, widthCm: 10, heightCm: 5 });
   });
 
   it('offline product: empty draft, photo, then AI fills name, price and weight', async () => {

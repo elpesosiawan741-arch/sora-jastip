@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CargoSettings, PricingSettings } from './pricing';
-import { checkImportUrl, importHostAllowed, productSlug, productUpdateSchema, storeQuote, storeUnitPrice } from './store';
+import { checkImportUrl, importHostAllowed, productSlug, productUpdateSchema, storeBillableKg, storeQuote, storeUnitPrice } from './store';
 
 const pricing: PricingSettings = {
   referenceRate: 110,
@@ -56,6 +56,20 @@ describe('storeQuote', () => {
     expect(r.totalWeightKg).toBe(1);
     expect(r.cargoAdjustmentIdr).toBe(0);
     expect(r.quote.totals.totalIdr).toBe(r.listedTotalIdr);
+  });
+
+  it('bulky light items are charged on volumetric weight, like regular orders', () => {
+    const box = { ...line, lengthCm: 40, widthCm: 30, heightCm: 20 }; // 24000 cm3 / divisor
+    const vol = (40 * 30 * 20) / cargo.volumetricDivisor;
+    expect(storeBillableKg(box, cargo)).toBeCloseTo(Math.max(0.3, vol), 3);
+    expect(storeUnitPrice(box, pricing, cargo)).toBeGreaterThan(storeUnitPrice(line, pricing, cargo));
+    const r = storeQuote([{ ...box, quantity: 1 }], pricing, cargo, 'full_upfront');
+    expect(r.totalWeightKg).toBeCloseTo(Math.max(0.3, vol), 3);
+  });
+
+  it('size is ignored until all three sides are filled in', () => {
+    expect(storeBillableKg({ ...line, lengthCm: 40, widthCm: 30, heightCm: null }, cargo)).toBe(0.3);
+    expect(storeUnitPrice({ ...line, lengthCm: 40, widthCm: 30, heightCm: 0 }, pricing, cargo)).toBe(storeUnitPrice(line, pricing, cargo));
   });
 
   it('puts domestic shipping on its own quotation line', () => {

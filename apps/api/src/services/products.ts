@@ -23,6 +23,8 @@ import {
   type StoreProductDetail,
   type StoreQuoteView,
   type productUpdateSchema,
+  storeBillableKg,
+  variantDimensions,
   type storeCheckoutSchema,
 } from '@sora/shared';
 import type { z } from 'zod';
@@ -70,6 +72,12 @@ export interface ProductDoc {
 
 const products = () => db().collection('products');
 const clampKg = (n: number) => Math.min(100, Math.max(0.01, Math.round(n * 100) / 100));
+const clampCm = (n: number) => Math.min(300, Math.max(1, Math.round(n * 10) / 10));
+/** AI package size → variant fields; all null when AI gave none or nonsense. */
+function aiSize(d: { lengthCm: number; widthCm: number; heightCm: number } | null | undefined) {
+  if (!d || !(d.lengthCm > 0 && d.widthCm > 0 && d.heightCm > 0)) return { lengthCm: null, widthCm: null, heightCm: null };
+  return { lengthCm: clampCm(d.lengthCm), widthCm: clampCm(d.widthCm), heightCm: clampCm(d.heightCm) };
+}
 
 function emptyProduct(actor: AuthUser, id: string, patch: Partial<ProductDoc>): ProductDoc {
   const now = FieldValue.serverTimestamp();
@@ -86,7 +94,7 @@ function emptyProduct(actor: AuthUser, id: string, patch: Partial<ProductDoc>): 
     sourceType: 'offline',
     domesticShippingJpy: 0,
     imagePaths: [],
-    variants: [{ id: 'std', label: 'Standar', priceJpy: 0, weightKg: 0, stock: null }],
+    variants: [{ id: 'std', label: 'Standar', priceJpy: 0, weightKg: 0, lengthCm: null, widthCm: null, heightCm: null, stock: null }],
     adminNotes: '',
     featured: false,
     status: 'draft',
@@ -192,6 +200,8 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string) {
   if (priceJpy) src.priceJpy = fetched?.priceJpy ? 'marketplace' : 'ai';
   const weightKg = r ? clampKg(r.unitWeightKg) : 0;
   if (weightKg) src.weightKg = 'ai';
+  const size = aiSize(r?.packageSizeCm);
+  if (size.lengthCm) src.sizeCm = 'ai';
   if (imagePaths.length) src.imagePaths = 'marketplace';
   if (fetched?.shippingIncluded === false) notes.push('Toko menulis ongkir belum termasuk (送料別): isi ongkir domestik Jepang.');
 
@@ -206,7 +216,7 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string) {
     sourceUrl: url,
     sourceType: 'online',
     imagePaths,
-    variants: [{ id: 'std', label: 'Standar', priceJpy, weightKg, stock: null }],
+    variants: [{ id: 'std', label: 'Standar', priceJpy, weightKg, ...size, stock: null }],
     fieldSources: src,
     ai: r ? { prohibitedRisk: r.prohibitedRisk, prohibitedNote: r.prohibitedNote, confidence: r.confidence, notes: r.notes, model: ai!.model } : null,
     importId: importRef.id,
@@ -281,6 +291,11 @@ export async function aiFillProduct(actor: AuthUser, id: string, ip?: string) {
     for (const v of variants) if (!v.weightKg || src.weightKg === 'ai') v.weightKg = clampKg(r.unitWeightKg);
     src.weightKg = 'ai';
   }
+  const size = aiSize(r.packageSizeCm);
+  if (src.sizeCm !== 'manual' && src.sizeCm !== 'marketplace' && size.lengthCm) {
+    for (const v of variants) if (!variantDimensions(v) || src.sizeCm === 'ai') Object.assign(v, size);
+    src.sizeCm = 'ai';
+  }
   if (free('priceJpy') && r.priceJpy && r.priceJpy > 0) {
     for (const v of variants) if (!v.priceJpy) v.priceJpy = Math.round(r.priceJpy);
     src.priceJpy = 'ai';
@@ -329,6 +344,8 @@ export async function updateProduct(actor: AuthUser, id: string, input: ProductU
       const old = (vid: string) => before.variants.find((v) => v.id === vid);
       if (input.variants.some((v) => v.priceJpy !== old(v.id)?.priceJpy)) src.priceJpy = 'manual';
       if (input.variants.some((v) => v.weightKg !== old(v.id)?.weightKg)) src.weightKg = 'manual';
+      const sizeKey = (v?: { lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null }) => `${v?.lengthCm ?? ''}x${v?.widthCm ?? ''}x${v?.heightCm ?? ''}`;
+      if (input.variants.some((v) => sizeKey(v) !== sizeKey(old(v.id)))) src.sizeCm = 'manual';
     }
     patch.fieldSources = src;
     if (input.name && !before.publishedAt) patch.slug = productSlug(input.name, id);
@@ -393,6 +410,7 @@ function adminView(snap: DocumentSnapshot, pricing: PricingSettings, cargo: Carg
     ...toJson<Record<string, unknown>>(p),
     variants: p.variants.map((v) => ({
       ...v,
+      billableKg: storeBillableKg(v, cargo),
       priceIdr: v.priceJpy > 0 && v.weightKg > 0 ? storeUnitPrice({ ...v, domesticShippingJpy: p.domesticShippingJpy, category: p.category }, pricing, cargo) : null,
     })),
     problems: publishProblems(p),
@@ -411,13 +429,18 @@ export async function listProductsAdmin() {
 }
 
 /** Price preview for the edit form, before saving. */
-export async function previewProductPrices(input: { domesticShippingJpy: number; category: string; variants: { priceJpy: number; weightKg: number }[] }) {
+type PreviewVariant = { priceJpy: number; weightKg: number; lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null };
+
+/** Price preview for the edit form, before saving: price and billable weight per variant. */
+export async function previewProductPrices(input: { domesticShippingJpy: number; category: string; variants: PreviewVariant[] }) {
   const [pricing, cargo] = await Promise.all([getPricing(), getCargo()]);
-  return input.variants.map((v) =>
-    v.priceJpy > 0 && v.weightKg > 0
-      ? storeUnitPrice({ priceJpy: v.priceJpy, weightKg: v.weightKg, domesticShippingJpy: input.domesticShippingJpy, category: input.category }, pricing.value, cargo.value)
-      : null,
-  );
+  return input.variants.map((v) => ({
+    priceIdr:
+      v.priceJpy > 0 && v.weightKg > 0
+        ? storeUnitPrice({ ...v, domesticShippingJpy: input.domesticShippingJpy, category: input.category }, pricing.value, cargo.value)
+        : null,
+    billableKg: storeBillableKg(v, cargo.value),
+  }));
 }
 
 // ---------- public catalog ----------
@@ -478,6 +501,7 @@ export async function getCatalogProduct(slugOrId: string): Promise<StoreProductD
       label: v.label,
       priceIdr: storeUnitPrice({ ...v, domesticShippingJpy: p.domesticShippingJpy, category: p.category }, pricing.value, cargo.value),
       weightKg: v.weightKg,
+      billableKg: storeBillableKg(v, cargo.value),
       available: p.status === 'published' && variantAvailable(v),
       stockLeft: v.stock != null && v.stock <= 5 ? v.stock : null,
     })),
@@ -525,6 +549,9 @@ function quoteFromResolved(resolved: ResolvedLine[], pricing: PricingSettings, c
       quantity: r.line.quantity,
       priceJpy: r.variant!.priceJpy,
       weightKg: r.variant!.weightKg,
+      lengthCm: r.variant!.lengthCm ?? null,
+      widthCm: r.variant!.widthCm ?? null,
+      heightCm: r.variant!.heightCm ?? null,
       domesticShippingJpy: r.product!.domesticShippingJpy,
       category: r.product!.category,
     })),

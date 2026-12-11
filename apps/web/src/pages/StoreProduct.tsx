@@ -169,7 +169,8 @@ export function StoreProductPage() {
               <div className="mt-6 rounded-2xl bg-ink-50 p-4 text-sm leading-relaxed text-ink-700">
                 <p>
                   <strong>Tentang ongkir:</strong> ongkir kargo dihitung {formatIdr(p.cargoTariffPerKg)}/kg dari total berat pesanan, dibulatkan ke atas per kg
-                  {p.minChargeableKg > 0 && `, minimum ${p.minChargeableKg} kg per pesanan`}. Harga di atas memakai berat barang ini ({variant.weightKg.toLocaleString('id-ID')} kg); bila
+                  {p.minChargeableKg > 0 && `, minimum ${p.minChargeableKg} kg per pesanan`}. Harga di atas memakai berat barang ini ({variant.billableKg.toLocaleString('id-ID')} kg
+                  {variant.billableKg > variant.weightKg && ', berat volume karena kemasannya besar'}); bila
                   total keranjang belum genap per kg, selisihnya tampil di keranjang sebelum Anda membayar. Tambah barang lain supaya lebih hemat.
                 </p>
                 <p className="mt-2">

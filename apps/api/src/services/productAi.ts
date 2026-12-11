@@ -1,6 +1,6 @@
 /**
  * AI help for catalog products: fills what the store page did not give (Indonesian name and description,
- * shop category, shipping weight, prohibited-item warning) from page text and product photos.
+ * shop category, shipping weight and package size, prohibited-item warning) from page text and product photos.
  * Admin always reviews before publishing; every AI-filled field is marked "AI" in the dashboard.
  */
 import Anthropic from '@anthropic-ai/sdk';
@@ -14,6 +14,8 @@ export const productAiSchema = z.object({
   descriptionId: z.string(),
   shopCategory: z.enum(SHOP_CATEGORIES),
   unitWeightKg: z.number(),
+  /** Packed size of ONE unit in cm (box/package), null when it cannot be judged at all. */
+  packageSizeCm: z.object({ lengthCm: z.number(), widthCm: z.number(), heightCm: z.number() }).nullable(),
   /** Only when a price is clearly visible (price tag in a photo, or in the text). */
   priceJpy: z.number().nullable(),
   prohibitedRisk: z.enum(['none', 'check', 'likely']),
@@ -40,6 +42,8 @@ From the store text and/or photos, write:
 - descriptionId: 2-4 short sentences in Indonesian: what it is, size/contents/volume if known, who it suits. No prices, no shipping promises.
 - shopCategory: the best matching category code.
 - unitWeightKg: realistic shipping weight of ONE unit including retail packaging, in kg.
+- packageSizeCm: realistic outer size of ONE unit in its retail packaging (length, width, height in cm). Use sizes in the text when given,
+  else estimate from the photos and product type. Air cargo charges bulky light items by volume, so do not underestimate. null only if impossible.
 - priceJpy: the Japanese yen price only if clearly visible in a photo (price tag) or the text, else null.
 - prohibitedRisk: whether the item may be restricted for air cargo or Indonesian import (aerosols, perfume/alcohol-based liquids,
   lithium batteries, knives, medicines, supplements needing BPOM, food with meat, plants/seeds). "none", "check" or "likely".

@@ -3,7 +3,7 @@
  * with the same pricing engine as quotations. Pure code only; the API owns all writes.
  */
 import { z } from 'zod';
-import { priceProductLine, quotationRate, roundUpTo, type CargoSettings, type PricingSettings } from './pricing';
+import { priceProductLine, quotationRate, roundUpTo, volumetricWeight, type CargoSettings, type Dimensions, type PricingSettings } from './pricing';
 import { buildQuotation, type QuoteInput, type QuoteResult } from './quotation';
 import { optionalText, text } from './schemas';
 import type { PaymentPolicy } from './schemas';
@@ -47,7 +47,7 @@ export type FieldSource = (typeof FIELD_SOURCES)[number];
 export const FIELD_SOURCE_LABELS: Record<FieldSource, string> = { marketplace: 'Marketplace', ai: 'AI', manual: 'Manual' };
 
 /** Product fields whose origin is tracked so admins know what to double-check. */
-export const TRACKED_PRODUCT_FIELDS = ['name', 'description', 'shopCategory', 'priceJpy', 'weightKg', 'imagePaths'] as const;
+export const TRACKED_PRODUCT_FIELDS = ['name', 'description', 'shopCategory', 'priceJpy', 'weightKg', 'sizeCm', 'imagePaths'] as const;
 export type TrackedProductField = (typeof TRACKED_PRODUCT_FIELDS)[number];
 
 /**
@@ -102,6 +102,10 @@ export const productVariantSchema = z.object({
   priceJpy: z.coerce.number().int().min(0).max(10_000_000),
   /** Shipping weight per unit including packaging, kg. */
   weightKg: z.coerce.number().min(0).max(100),
+  /** Packed size per unit, cm (optional). When set, cargo uses max(actual, volumetric) weight like regular orders. */
+  lengthCm: z.coerce.number().min(0).max(300).nullable().default(null),
+  widthCm: z.coerce.number().min(0).max(300).nullable().default(null),
+  heightCm: z.coerce.number().min(0).max(300).nullable().default(null),
   /** null = not limited (new goods bought on demand); a number for one-off items such as second-hand. */
   stock: z.coerce.number().int().min(0).max(9999).nullable().default(null),
 });
@@ -172,19 +176,36 @@ export const storeCheckoutSchema = storeCartSchema.extend({
 export interface StorePriceInput {
   priceJpy: number;
   weightKg: number;
+  lengthCm?: number | null;
+  widthCm?: number | null;
+  heightCm?: number | null;
   domesticShippingJpy: number;
   category?: string | null;
 }
 
+/** Packed size of a variant when all three sides are filled in, else null. */
+export function variantDimensions(v: Pick<StorePriceInput, 'lengthCm' | 'widthCm' | 'heightCm'>): Dimensions | null {
+  const { lengthCm, widthCm, heightCm } = v;
+  if (!(lengthCm && widthCm && heightCm && lengthCm > 0 && widthCm > 0 && heightCm > 0)) return null;
+  return { lengthCm, widthCm, heightCm };
+}
+
+/** Weight cargo is charged on for one unit: the larger of actual and volumetric weight (not rounded). */
+export function storeBillableKg(v: Pick<StorePriceInput, 'weightKg' | 'lengthCm' | 'widthCm' | 'heightCm'>, cargo: Pick<CargoSettings, 'volumetricDivisor'>): number {
+  const d = variantDimensions(v);
+  const vol = d && cargo.volumetricDivisor > 0 ? volumetricWeight(d, cargo.volumetricDivisor) : 0;
+  return Math.round(Math.max(v.weightKg, vol) * 1000) / 1000;
+}
+
 /**
  * Total price shown on the product page for ONE unit: item + markup (tier, per unit) + Japan domestic shipping
- * + cargo for its own weight, rounded like quotations. Cargo rounding to whole kg and the per-order minimum
+ * + cargo for its own weight (the larger of actual and volumetric), rounded like quotations. Cargo rounding to whole kg and the per-order minimum
  * are settled in the cart (storeQuote), where they are shown as their own line.
  */
 export function storeUnitPrice(p: StorePriceInput, pricing: PricingSettings, cargo: CargoSettings): number {
   const line = priceProductLine({ priceJpy: p.priceJpy, quantity: 1, category: p.category || null }, pricing);
   const domestic = Math.ceil(p.domesticShippingJpy * quotationRate(pricing));
-  const cargoIdr = Math.ceil(p.weightKg * cargo.customerTariffPerKg);
+  const cargoIdr = Math.ceil(storeBillableKg(p, cargo) * cargo.customerTariffPerKg);
   return roundUpTo(line.totalIdr + domestic + cargoIdr, pricing.roundingIdr);
 }
 
@@ -201,6 +222,7 @@ export interface StoreQuote {
   listedTotalIdr: number;
   /** quote total − listed total: cargo rounded up to whole kg / per-order minimum, plus rounding. */
   cargoAdjustmentIdr: number;
+  /** Sum of billable weight per unit (max of actual and volumetric) × quantity, before rounding to whole kg. */
   totalWeightKg: number;
 }
 
@@ -212,7 +234,7 @@ export function storeQuote(
   policy: PaymentPolicy,
 ): StoreQuote {
   if (lines.length === 0) throw new Error('Keranjang kosong');
-  const totalWeightKg = Math.round(lines.reduce((s, l) => s + l.weightKg * l.quantity, 0) * 1000) / 1000;
+  const totalWeightKg = Math.round(lines.reduce((s, l) => s + storeBillableKg(l, cargo) * l.quantity, 0) * 1000) / 1000;
   const domesticJpy = lines.reduce((s, l) => s + l.domesticShippingJpy * l.quantity, 0);
   const input: QuoteInput = {
     items: lines.map((l, i) => ({
@@ -265,6 +287,8 @@ export interface StoreVariantView {
   label: string;
   priceIdr: number;
   weightKg: number;
+  /** Weight cargo is charged on per unit: the larger of actual and volumetric. */
+  billableKg: number;
   available: boolean;
   /** Only when stock is limited and low (≤ 5). */
   stockLeft: number | null;
