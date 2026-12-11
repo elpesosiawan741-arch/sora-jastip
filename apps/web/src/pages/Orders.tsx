@@ -17,9 +17,14 @@ export function OrdersPage() {
           <h1 className="text-2xl font-bold tracking-tight">Pesanan saya</h1>
           <p className="mt-1 text-sm text-ink-600">Semua request dan statusnya.</p>
         </div>
-        <Link to="/akun/request-baru" className={buttonClass('primary')}>
-          + Request baru
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/toko" className={buttonClass('secondary')}>
+            Belanja di Toko
+          </Link>
+          <Link to="/akun/request-baru" className={buttonClass('primary')}>
+            + Request baru
+          </Link>
+        </div>
       </div>
       {error && <Alert tone="error">{error}</Alert>}
       {loading ? (
@@ -28,12 +33,18 @@ export function OrdersPage() {
         <EmptyState
           title="Belum ada pesanan"
           action={
-            <Link to="/akun/request-baru" className={buttonClass('primary')}>
-              Kirim request pertama
-            </Link>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Link to="/toko" className={buttonClass('primary')}>
+                Belanja di Toko
+              </Link>
+              <Link to="/akun/request-baru" className={buttonClass('secondary')}>
+                Request barang lain
+              </Link>
+            </div>
           }
         >
-          Tempel link produk dari toko Jepang, lalu kami kirim penawaran ke sini.
+          Pilih barang Jepang di Toko dengan harga sudah termasuk ongkir ke Indonesia, atau tempel link produk dari toko Jepang mana saja dan kami
+          kirim penawarannya ke sini.
         </EmptyState>
       ) : (
         <ul className="space-y-3">

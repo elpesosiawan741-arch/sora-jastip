@@ -2,8 +2,10 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { Alert, cx, useAuth } from '@sora/client';
 import { Logo } from './Logo';
 import { WhatsAppFloat } from './WhatsAppFloat';
+import { CartButton } from './CartButton';
 
 const nav = [
+  { to: '/toko', label: 'Toko', end: false },
   { to: '/akun/pesanan', label: 'Pesanan', end: true },
   { to: '/akun/request-baru', label: 'Request Baru', end: false },
   { to: '/akun/profil', label: 'Profil', end: false },
@@ -19,7 +21,8 @@ export function AppLayout() {
           <Link to="/" aria-label="Beranda Sora Jastip">
             <Logo />
           </Link>
-          <div className="flex items-center gap-3 text-sm">
+          <div className="flex items-center gap-2 text-sm sm:gap-3">
+            <CartButton />
             <span className="hidden text-ink-600 sm:inline">Halo, {profile?.name?.split(' ')[0]}</span>
             <button
               type="button"
