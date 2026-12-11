@@ -4,6 +4,9 @@
  * visible text, then opens the admin import page with that data in the URL fragment (never sent to any server
  * except our API, by the admin's logged-in session).
  *
+ * Photos: Amazon's own gallery only (not review photos); elsewhere large, roughly square images near the top of the
+ * page, and on Rakuten only the shop's own images (not Rakuten card banners).
+ *
  * Plain ES5 on purpose: it runs inside other sites' pages, untouched by our build.
  */
 const SOURCE = String.raw`(function(){
@@ -25,7 +28,8 @@ if(li){var o=li.getAttribute('data-old-hires');if(o)imgs.push(o);var d=li.getAtt
 text=['#feature-bullets','#productOverview_feature_div','#detailBullets_feature_div','#productDetails_techSpec_section_1','#productDetails_detailBullets_sections1','#productDescription'].map(function(s){return t(q(s))}).filter(Boolean).join('\n')
 }
 if(!name)name=t(q('h1'));
-var big=[].slice.call(document.images).filter(function(i){var s=i.currentSrc||i.src||'';return i.naturalWidth>=300&&i.naturalHeight>=300&&/^https:/.test(s)}).sort(function(a,b){return b.naturalWidth*b.naturalHeight-a.naturalWidth*a.naturalHeight}).slice(0,8).map(function(i){return i.currentSrc||i.src});
+var shop=/(^|\.)rakuten\.co\.jp$/.test(h)?location.pathname.split('/')[1]:'';
+var big=imgs.length?[]:[].slice.call(document.images).filter(function(i){var s=i.currentSrc||i.src||'',r=i.getBoundingClientRect(),w=i.naturalWidth,ht=i.naturalHeight;if(!/^https:/.test(s)||w<300||ht<300||r.height<=0)return false;var a=w/ht;if(a<0.7||a>1.45)return false;if(r.top+window.scrollY>2200)return false;if(shop&&s.indexOf('/'+shop+'/')<0)return false;return true}).slice(0,8).map(function(i){return i.currentSrc||i.src});
 var seen={};imgs=imgs.concat(big).filter(function(u){if(!/^https:/.test(u)||u.length>2000||seen[u])return false;seen[u]=1;return true}).slice(0,12);
 if(!text)text=t(q('main')||document.body);
 text=text.replace(/\n{3,}/g,'\n\n').slice(0,6000);

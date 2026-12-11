@@ -96,6 +96,14 @@ describe('HTML parsing', () => {
     expect(og).toMatchObject({ name: 'Only OG', priceJpy: 500 });
   });
 
+  it('Rakuten pages: seller name from the title, not "楽天市場"', () => {
+    const html =
+      '<title>【楽天市場】ソニー PS5 デジタル・エディション：Joshin web 家電とPCの大型専門店</title><meta property="og:site_name" content="楽天市場">';
+    const r = parseProductHtml(html, 'https://item.rakuten.co.jp/jism/1/');
+    expect(r.storeName).toBe('Joshin web 家電とPCの大型専門店');
+    expect(r.name).toBe('ソニー PS5 デジタル・エディション');
+  });
+
   it('builds Rakuten item codes from item URLs', () => {
     expect(rakutenItemCode('https://item.rakuten.co.jp/tokyobanana/10000001/')).toBe('tokyobanana:10000001');
     expect(rakutenItemCode('https://search.rakuten.co.jp/search/mall/x')).toBeNull();
