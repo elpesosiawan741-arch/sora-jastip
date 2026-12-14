@@ -29,7 +29,7 @@ export function LegalPage() {
   }, [slug]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-white">
+    <div className="flex min-h-screen flex-col bg-washi">
       <SiteHeader />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
         <nav className="mb-6 flex flex-wrap gap-2 text-sm" aria-label="Halaman kebijakan">

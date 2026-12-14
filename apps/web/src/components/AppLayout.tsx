@@ -45,7 +45,7 @@ export function AppLayout() {
               className={({ isActive }) =>
                 cx(
                   'whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium',
-                  isActive ? 'border-brand-700 text-brand-700' : 'border-transparent text-ink-600 hover:text-ink-900',
+                  isActive ? 'border-shu-500 text-ink-900' : 'border-transparent text-ink-600 hover:text-ink-900',
                 )
               }
             >

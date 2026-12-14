@@ -10,6 +10,28 @@
   --color-shu-50: #fbefec;
   --color-shu-500: #c8402e;
   --color-shu-600: #ad3424;
+
+  /* Customer site palette: brand becomes sumi (warm charcoal) to match the landing page.
+     Admin keeps the blue palette from packages/client/src/theme.css. */
+  --color-brand-50: #f4f2ee;
+  --color-brand-100: #e8e4dc;
+  --color-brand-200: #d3cdc1;
+  --color-brand-300: #b3ac9f;
+  --color-brand-400: #8a8478;
+  --color-brand-500: #5f5b55;
+  --color-brand-600: #3a3d45;
+  --color-brand-700: #1f2430;
+  --color-brand-800: #171b26;
+  --color-brand-900: #11141c;
+  --color-brand-950: #14171f;
+
+  --color-sakura-50: #fbefec;
+  --color-sakura-100: #f6dcd6;
+  --color-sakura-500: #c8402e;
+}
+
+@layer base {
+  h1, h2 { font-family: var(--font-serif); }
 }
 
 html { scroll-behavior: smooth; }

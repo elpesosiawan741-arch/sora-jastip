@@ -4,7 +4,7 @@ import { Logo } from './Logo';
 
 export function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col items-center bg-gradient-to-b from-brand-50 to-ink-50 px-4 py-10">
+    <div className="flex min-h-screen flex-col items-center bg-gradient-to-b from-brand-50 to-washi px-4 py-10">
       <Link to="/" aria-label="Kembali ke beranda">
         <Logo />
       </Link>
