@@ -17,6 +17,7 @@ import { AuditPage } from './pages/Audit';
 import { PaymentsPage } from './pages/Payments';
 import { ShipmentsPage } from './pages/Shipments';
 import { ReportsPage } from './pages/Reports';
+import { WeightAccuracyPage } from './pages/WeightAccuracy';
 import { ExpensesPage } from './pages/Expenses';
 import { LedgerPage } from './pages/Ledger';
 import { LegalSettingsPage } from './pages/LegalSettings';
@@ -63,6 +64,7 @@ export function App() {
         <Route path="payments" element={<Gate permission="payments.read"><PaymentsPage /></Gate>} />
         <Route path="shipments" element={<Gate permission="orders.read"><ShipmentsPage /></Gate>} />
         <Route path="reports" element={<Gate permission="reports.read"><ReportsPage /></Gate>} />
+        <Route path="reports/weight" element={<Gate permission="reports.read"><WeightAccuracyPage /></Gate>} />
         <Route path="expenses" element={<Gate permission="reports.read"><ExpensesPage /></Gate>} />
         <Route path="ledger" element={<Gate permission="ledger.read"><LedgerPage /></Gate>} />
         <Route path="customers" element={<Gate permission="customers.read"><CustomersPage /></Gate>} />

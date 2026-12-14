@@ -1,7 +1,8 @@
 import { Router, type Response } from 'express';
-import { expenseInputSchema, expenseVoidSchema, periodSchema, refundInputSchema, toCsv } from '@sora/shared';
+import { WEIGHT_FLAG_LABELS as FLAG_LABELS, WEIGHT_SOURCE_LABELS, expenseInputSchema, expenseVoidSchema, periodSchema, refundInputSchema, toCsv } from '@sora/shared';
 import { badRequest, parse } from '../../http';
 import { requirePermission, requireUser } from '../../middleware/auth';
+import { weightAccuracyReport } from '../../services/weightReport';
 import { createExpense, ledgerBetween, listExpenses, orderFinance, periodReport, reconciliation, refundOrder, voidExpense } from '../../services/finance';
 
 export const adminFinanceRouter = Router();
@@ -117,5 +118,53 @@ adminFinanceRouter.get('/reports/reconciliation.csv', requirePermission('reports
       { key: 'differenceIdr', label: 'Selisih' },
       { key: 'paymentId', label: 'ID' },
     ]),
+  );
+});
+
+/** Optional period: no from/to = all weighed orders. */
+function optionalPeriod(query: Record<string, unknown>) {
+  if (!query.from && !query.to) return { f: null, t: null };
+  return period(query);
+}
+
+adminFinanceRouter.get('/reports/weight-accuracy', requirePermission('reports.read'), async (req, res) => {
+  const { f, t } = optionalPeriod(req.query);
+  res.json(await weightAccuracyReport(f, t));
+});
+
+adminFinanceRouter.get('/reports/weight-accuracy.csv', requirePermission('reports.read'), async (req, res) => {
+  const { f, t } = optionalPeriod(req.query);
+  const r = await weightAccuracyReport(f, t);
+  sendCsv(
+    res,
+    'prediksi-vs-berat-asli.csv',
+    toCsv(
+      r.rows.map((row) => ({ ...row, estimateSource: WEIGHT_SOURCE_LABELS[row.estimateSource], flag: FLAG_LABELS[row.flag] })),
+      [
+        { key: 'weighedAt', label: 'Ditimbang' },
+        { key: 'orderNo', label: 'Order' },
+        { key: 'customerName', label: 'Pelanggan' },
+        { key: 'orderSource', label: 'Jenis order' },
+        { key: 'estimateSource', label: 'Sumber estimasi' },
+        { key: 'aiPredictedKg', label: 'Prediksi AI asli (kg)' },
+        { key: 'quotedWeightKg', label: 'Penawaran berat (kg)' },
+        { key: 'quotedVolumetricKg', label: 'Penawaran volume (kg)' },
+        { key: 'quotedChargeableKg', label: 'Penawaran ditagih (kg)' },
+        { key: 'actualWeightKg', label: 'Asli berat (kg)' },
+        { key: 'actualVolumetricKg', label: 'Asli volume (kg)' },
+        { key: 'actualChargeableKg', label: 'Asli ditagih (kg)' },
+        { key: 'differenceKg', label: 'Selisih (kg)' },
+        { key: 'differencePercent', label: 'Selisih ditagih %' },
+        { key: 'rawDifferencePercent', label: 'Selisih sebelum pembulatan %' },
+        { key: 'flag', label: 'Status' },
+        { key: 'quotedCargoIdr', label: 'Ongkir penawaran' },
+        { key: 'extraChargeIdr', label: 'Tagihan tambahan' },
+        { key: 'extraChargeStatus', label: 'Status tagihan tambahan' },
+        { key: 'creditIdr', label: 'Kredit ke pelanggan' },
+        { key: 'plannedMarginIdr', label: 'Margin kargo rencana' },
+        { key: 'actualMarginIdr', label: 'Margin kargo aktual' },
+        { key: 'marginImpactIdr', label: 'Dampak ke margin' },
+      ],
+    ),
   );
 });
