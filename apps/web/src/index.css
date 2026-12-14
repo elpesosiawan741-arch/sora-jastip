@@ -2,4 +2,20 @@
 @import "../../../packages/client/src/theme.css";
 @source "../../../packages/client/src";
 
+/* Landing page accents: Japanese minimal (washi paper, sumi ink, one vermilion accent). */
+@theme {
+  --font-serif: 'Shippori Mincho', ui-serif, Georgia, 'Times New Roman', serif;
+  --color-washi: #faf8f4;
+  --color-washi-200: #efe9df;
+  --color-shu-50: #fbefec;
+  --color-shu-500: #c8402e;
+  --color-shu-600: #ad3424;
+}
+
 html { scroll-behavior: smooth; }
+
+/* Seigaiha (wave) pattern, used very faintly behind hero and CTA. */
+.bg-seigaiha {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24' viewBox='0 0 48 24'%3E%3Cg fill='none' stroke='%23171b26' stroke-width='0.8'%3E%3Cpath d='M0 24a24 24 0 0 1 48 0M8 24a16 16 0 0 1 32 0M16 24a8 8 0 0 1 16 0'/%3E%3Cpath d='M-24 12a24 24 0 0 1 48 0M-16 12a16 16 0 0 1 32 0M-8 12a8 8 0 0 1 16 0M24 12a24 24 0 0 1 48 0M32 12a16 16 0 0 1 32 0M40 12a8 8 0 0 1 16 0'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 48px 24px;
+}
