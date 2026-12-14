@@ -74,7 +74,7 @@ export function CartPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-white">
+    <div className="flex min-h-screen flex-col bg-washi">
       <SiteHeader />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
         <h1 className="text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">Keranjang</h1>
