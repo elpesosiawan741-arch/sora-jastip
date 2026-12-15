@@ -117,3 +117,78 @@ describe('Hemat vs Langsung on custom quotations', () => {
     expect((await db().collection('quotations').doc(q.body.id).get()).data()!.cargo.amountIdr).toBe(885_000);
   });
 });
+
+describe('Hemat vs Langsung in the shop', () => {
+  const variant = (o: Record<string, unknown>) => ({ label: 'Standar', options: [], imagePaths: [], stock: null, ...o });
+  const product = (o: Record<string, unknown>) => ({
+    description: '',
+    shopCategory: 'fashion',
+    category: '',
+    storeName: 'Test',
+    sourceUrl: null,
+    sourceType: 'online',
+    domesticShippingJpy: 0,
+    imagePaths: [],
+    optionNames: [],
+    adminNotes: '',
+    featured: false,
+    status: 'published',
+    fieldSources: {},
+    ai: null,
+    importId: null,
+    importNotes: [],
+    lastCheckedAt: null,
+    publishedAt: null,
+    createdAt: new Date(),
+    ...o,
+  });
+
+  beforeAll(async () => {
+    await db().collection('products').doc('hematbag01').set(
+      product({ name: 'Tas', slug: 'tas-bag', allowHemat: true, variants: [variant({ id: 'std', priceJpy: 6000, weightKg: 0.6, lengthCm: 35, widthCm: 25, heightCm: 15 })] }),
+    );
+    await db().collection('products').doc('hematfig01').set(
+      product({ name: 'Figure', slug: 'figure-fig', allowHemat: false, variants: [variant({ id: 'std', priceJpy: 8000, weightKg: 1.2, lengthCm: 30, widthCm: 20, heightCm: 20 })] }),
+    );
+  });
+
+  it('product pages show the Hemat price only for products that can be repacked', async () => {
+    const bag = (await request(app).get('/api/v1/store/products/tas-bag').expect(200)).body;
+    expect(bag.variants[0].hematPriceIdr).toBeLessThan(bag.variants[0].priceIdr);
+    expect(bag.hemat).toMatchObject({ etaText: '4–6 minggu' });
+    const fig = (await request(app).get('/api/v1/store/products/figure-fig').expect(200)).body;
+    expect(fig.variants[0].hematPriceIdr).toBeNull();
+    expect(fig.hemat).toBeNull();
+  });
+
+  it('the cart prices both modes; a product that cannot be repacked blocks Hemat', async () => {
+    const items = [{ productId: 'hematbag01', variantId: 'std', quantity: 1 }];
+    const h = (await request(app).post('/api/v1/store/quote').send({ items, shippingMode: 'hemat' }).expect(200)).body;
+    expect(h.shippingMode).toBe('hemat');
+    expect(h.options.hemat.totalIdr).toBe(h.totalIdr);
+    expect(h.options.langsung.totalIdr).toBeGreaterThan(h.totalIdr);
+    expect(h.repackFeeIdr).toBe(10_000);
+    expect(h.totalIdr).toBe(h.listedTotalIdr + h.cargoAdjustmentIdr + h.repackFeeIdr);
+
+    const mixed = (await request(app).post('/api/v1/store/quote').send({ items: [...items, { productId: 'hematfig01', variantId: 'std', quantity: 1 }], shippingMode: 'hemat' }).expect(200)).body;
+    expect(mixed.shippingMode).toBe('langsung');
+    expect(mixed.options.hemat).toBeNull();
+    expect(mixed.hematBlockedBy).toEqual(['Figure']);
+  });
+
+  it('checkout with Hemat creates a Hemat order; Hemat with a blocked product is refused', async () => {
+    const items = [{ productId: 'hematbag01', variantId: 'std', quantity: 1 }];
+    const q = (await request(app).post('/api/v1/store/quote').send({ items, shippingMode: 'hemat' }).expect(200)).body;
+    const r = await request(app).post('/api/v1/store/checkout').set(bearer(customer)).send({ items, shippingMode: 'hemat', expectedTotalIdr: q.totalIdr }).expect(201);
+    const o = await getOrder(r.body.id);
+    expect(o).toMatchObject({ shippingMode: 'hemat', dueNowIdr: q.totalIdr });
+    const quote = (await db().collection('quotations').doc(o.currentQuotationId).get()).data()!;
+    expect(quote.cargo).toMatchObject({ mode: 'hemat', repackFeeIdr: 10_000 });
+
+    await request(app)
+      .post('/api/v1/store/checkout')
+      .set(bearer(customer))
+      .send({ items: [...items, { productId: 'hematfig01', variantId: 'std', quantity: 1 }], shippingMode: 'hemat' })
+      .expect(409);
+  });
+});

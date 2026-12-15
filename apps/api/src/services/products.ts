@@ -26,6 +26,8 @@ import {
   type ProductCapture,
   storeBillableKg,
   describeWeightRule,
+  hematRules,
+  type ShippingMode,
   variantDimensions,
   variantDisplayLabel,
   variantOptionProblems,
@@ -65,6 +67,8 @@ export interface ProductDoc {
   variants: ProductVariant[];
   adminNotes: string;
   featured: boolean;
+  /** Can ship Hemat (unboxed and repacked). Missing on products saved before Hemat = false. */
+  allowHemat?: boolean;
   status: ProductListingStatus;
   fieldSources: Partial<Record<(typeof TRACKED_PRODUCT_FIELDS)[number], FieldSource>>;
   ai: (Pick<ProductAiResult, 'prohibitedRisk' | 'prohibitedNote' | 'confidence' | 'notes'> & { model: string }) | null;
@@ -120,6 +124,7 @@ function emptyProduct(actor: AuthUser, id: string, patch: Partial<ProductDoc>): 
     variants: [{ id: 'std', label: 'Standar', priceJpy: 0, weightKg: 0, lengthCm: null, widthCm: null, heightCm: null, stock: null, options: [], imagePaths: [] }],
     adminNotes: '',
     featured: false,
+    allowHemat: false,
     status: 'draft',
     fieldSources: {},
     ai: null,
@@ -627,8 +632,16 @@ function variantAvailable(v: ProductVariant) {
   return v.stock === null || v.stock === undefined || v.stock > 0;
 }
 
+/** Hemat is offered for a product when it is switched on in cargo settings and the product can be repacked. */
+function offersHemat(p: Pick<ProductDoc, 'allowHemat'>, cargo: CargoSettings) {
+  return hematRules(cargo).hematEnabled && !!p.allowHemat;
+}
+
 function card(id: string, p: ProductDoc, pricing: PricingSettings, cargo: CargoSettings): StoreProductCard {
   const prices = p.variants.map((v) => storeUnitPrice({ ...v, domesticShippingJpy: p.domesticShippingJpy, category: p.category }, pricing, cargo));
+  const hematPrices = offersHemat(p, cargo)
+    ? p.variants.map((v) => storeUnitPrice({ ...v, domesticShippingJpy: p.domesticShippingJpy, category: p.category }, pricing, cargo, 'hemat'))
+    : null;
   return {
     id,
     slug: p.slug,
@@ -637,6 +650,7 @@ function card(id: string, p: ProductDoc, pricing: PricingSettings, cargo: CargoS
     storeName: p.storeName,
     imagePath: p.imagePaths[0] ?? p.variants.find((v) => v.imagePaths?.length)?.imagePaths?.[0] ?? null,
     fromPriceIdr: Math.min(...prices),
+    fromHematPriceIdr: hematPrices ? Math.min(...hematPrices) : null,
     variantCount: p.variants.length,
     soldOut: p.status === 'sold_out' || !p.variants.some(variantAvailable),
     featured: !!p.featured,
@@ -664,6 +678,8 @@ export async function getCatalogProduct(slugOrId: string): Promise<StoreProductD
   const p = normalized(raw);
   const [pricing, cargo] = await Promise.all([getPricing(), getCargo()]);
   const c = card(snap.id, p, pricing.value, cargo.value);
+  const hemat = offersHemat(p, cargo.value);
+  const h = hematRules(cargo.value);
   return {
     id: c.id,
     slug: c.slug,
@@ -681,6 +697,9 @@ export async function getCatalogProduct(slugOrId: string): Promise<StoreProductD
       options: v.options,
       imagePaths: v.imagePaths,
       priceIdr: storeUnitPrice({ ...v, domesticShippingJpy: p.domesticShippingJpy, category: p.category }, pricing.value, cargo.value),
+      hematPriceIdr: hemat
+        ? storeUnitPrice({ ...v, domesticShippingJpy: p.domesticShippingJpy, category: p.category }, pricing.value, cargo.value, 'hemat')
+        : null,
       weightKg: v.weightKg,
       billableKg: storeBillableKg(v, cargo.value),
       available: p.status === 'published' && variantAvailable(v),
@@ -689,6 +708,8 @@ export async function getCatalogProduct(slugOrId: string): Promise<StoreProductD
     cargoTariffPerKg: cargo.value.customerTariffPerKg,
     minChargeableKg: cargo.value.minChargeableKg,
     weightRule: describeWeightRule(cargo.value),
+    hemat: hemat ? { etaText: h.hematEtaText, weightRule: describeWeightRule(cargo.value, 'hemat') } : null,
+    langsungEtaText: h.langsungEtaText,
   };
 }
 
@@ -720,7 +741,13 @@ function resolveLines(lines: CartLine[], snaps: Map<string, DocumentSnapshot>): 
   });
 }
 
-function quoteFromResolved(resolved: ResolvedLine[], pricing: PricingSettings, cargo: CargoSettings, policy: 'full_upfront' | 'two_stage') {
+function quoteFromResolved(
+  resolved: ResolvedLine[],
+  pricing: PricingSettings,
+  cargo: CargoSettings,
+  policy: 'full_upfront' | 'two_stage',
+  mode: ShippingMode = 'langsung',
+) {
   const ok = resolved.filter((r) => !r.problem);
   if (ok.length === 0) return null;
   return storeQuote(
@@ -740,7 +767,13 @@ function quoteFromResolved(resolved: ResolvedLine[], pricing: PricingSettings, c
     pricing,
     cargo,
     policy,
+    mode,
   );
+}
+
+/** Cart products that block Hemat (only meaningful when Hemat is switched on). */
+function hematBlockers(resolved: ResolvedLine[]) {
+  return resolved.filter((r) => !r.problem && !r.product!.allowHemat).map((r) => r.product!.name);
 }
 
 async function getSnaps(ids: string[], tx?: FirebaseFirestore.Transaction) {
@@ -750,21 +783,37 @@ async function getSnaps(ids: string[], tx?: FirebaseFirestore.Transaction) {
 }
 
 /** Cart summary, no login needed. Lines with a problem are reported and left out of the total. */
-export async function quoteCart(lines: CartLine[]): Promise<StoreQuoteView> {
+export async function quoteCart(lines: CartLine[], requested: ShippingMode = 'langsung'): Promise<StoreQuoteView> {
   const [snaps, pricing, cargo, general] = await Promise.all([getSnaps(lines.map((l) => l.productId)), getPricing(), getCargo(), getGeneral()]);
   const resolved = resolveLines(lines, snaps);
-  const q = quoteFromResolved(resolved, pricing.value, cargo.value, general.value.paymentPolicy);
+  const h = hematRules(cargo.value);
+  const blockers = h.hematEnabled ? hematBlockers(resolved) : [];
+  const hematOk = h.hematEnabled && blockers.length === 0;
+  const policy = general.value.paymentPolicy;
+  const langsung = quoteFromResolved(resolved, pricing.value, cargo.value, policy, 'langsung');
+  const hemat = hematOk ? quoteFromResolved(resolved, pricing.value, cargo.value, policy, 'hemat') : null;
+  const mode: ShippingMode = requested === 'hemat' && hemat ? 'hemat' : 'langsung';
+  const q = mode === 'hemat' ? hemat : langsung;
   const okLines = resolved.filter((r) => !r.problem);
   return {
+    shippingMode: mode,
+    options: langsung
+      ? {
+          langsung: { totalIdr: langsung.quote.totals.totalIdr, etaText: h.langsungEtaText },
+          hemat: hemat ? { totalIdr: hemat.quote.totals.totalIdr, etaText: h.hematEtaText } : null,
+        }
+      : undefined,
+    hematBlockedBy: blockers,
+    repackFeeIdr: q?.repackFeeIdr ?? 0,
     lines: okLines.map((r, i) => {
-      const unit = storeUnitPrice({ ...r.variant!, domesticShippingJpy: r.product!.domesticShippingJpy, category: r.product!.category }, pricing.value, cargo.value);
+      const unit = storeUnitPrice({ ...r.variant!, domesticShippingJpy: r.product!.domesticShippingJpy, category: r.product!.category }, pricing.value, cargo.value, mode);
       return { productId: r.line.productId, variantId: r.line.variantId, name: q!.quote.lines[i]!.name, quantity: r.line.quantity, unitPriceIdr: unit, lineTotalIdr: unit * r.line.quantity };
     }),
     listedTotalIdr: q?.listedTotalIdr ?? 0,
     totalWeightKg: q?.totalWeightKg ?? 0,
     chargeableKg: q?.quote.cargo?.chargeableKg ?? 0,
     cargoAdjustmentIdr: q?.cargoAdjustmentIdr ?? 0,
-    weightRule: describeWeightRule(cargo.value),
+    weightRule: describeWeightRule(cargo.value, mode),
     totalIdr: q?.quote.totals.totalIdr ?? 0,
     problems: resolved.filter((r) => r.problem).map((r) => ({ productId: r.line.productId, variantId: r.line.variantId, message: r.problem! })),
   };
@@ -794,7 +843,13 @@ export async function checkoutStore(user: AuthUser, input: Checkout) {
     const resolved = resolveLines(input.items, snaps);
     const bad = resolved.find((r) => r.problem);
     if (bad) throw conflict(`${bad.product?.name ?? 'Produk'}: ${bad.problem}. Perbarui keranjang dulu.`);
-    const sq = quoteFromResolved(resolved, pricing.value, cargo.value, general.value.paymentPolicy)!;
+    const mode = input.shippingMode;
+    if (mode === 'hemat') {
+      if (!hematRules(cargo.value).hematEnabled) throw conflict('Pengiriman Hemat sedang tidak tersedia. Pilih Langsung.');
+      const blockers = hematBlockers(resolved);
+      if (blockers.length) throw conflict(`${blockers.join(', ')} tidak bisa dikirim Hemat. Pilih Langsung atau pisahkan pesanannya.`);
+    }
+    const sq = quoteFromResolved(resolved, pricing.value, cargo.value, general.value.paymentPolicy, mode)!;
     const q = sq.quote;
     if (input.expectedTotalIdr !== undefined && input.expectedTotalIdr !== q.totals.totalIdr) {
       throw conflict('Harga berubah sejak keranjang dibuka (kurs atau tarif diperbarui). Cek total baru lalu checkout lagi.');
@@ -808,6 +863,7 @@ export async function checkoutStore(user: AuthUser, input: Checkout) {
     tx.set(orderRef, {
       orderNo,
       source: 'store',
+      shippingMode: mode,
       storeLines,
       stockReserved: resolved.some((r) => r.variant!.stock != null),
       customerId: user.uid,
@@ -855,7 +911,8 @@ export async function checkoutStore(user: AuthUser, input: Checkout) {
       });
     });
 
-    const view = customerView(q);
+    const h = hematRules(cargo.value);
+    const view = customerView(q, mode === 'hemat' ? h.hematEtaText : h.langsungEtaText);
     tx.set(quotationRef, {
       orderId: orderRef.id,
       orderNo,
@@ -872,6 +929,7 @@ export async function checkoutStore(user: AuthUser, input: Checkout) {
       decidedAt: now,
       rejectReason: '',
       source: 'store',
+      shippingMode: mode,
     });
     tx.set(db().collection('quotationInternals').doc(quotationRef.id), {
       orderId: orderRef.id,
@@ -891,6 +949,7 @@ export async function checkoutStore(user: AuthUser, input: Checkout) {
       generalVersion: general.version,
       storeListedTotalIdr: sq.listedTotalIdr,
       storeCargoAdjustmentIdr: sq.cargoAdjustmentIdr,
+      shippingMode: mode,
       createdAt: now,
       createdBy: user.uid,
     });
