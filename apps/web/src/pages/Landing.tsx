@@ -208,7 +208,7 @@ function WeightCalculator() {
   };
   const volume = (num(dims.p) * num(dims.l) * num(dims.t)) / 5000;
   const actual = num(dims.kg);
-  const chargeable = fmtKg(Math.max(0.5, Math.ceil(Math.round(Math.max(volume, actual) * 1e6) / 1e5) / 10));
+  const chargeable = fmtKg(Math.max(1, Math.ceil(Math.round(Math.max(volume, actual) * 1e6) / 1e5) / 10));
   const fields: { key: keyof typeof dims; label: string; unit: string }[] = [
     { key: 'p', label: 'Panjang', unit: 'cm' },
     { key: 'l', label: 'Lebar', unit: 'cm' },
@@ -249,7 +249,7 @@ function WeightCalculator() {
           <dd className="font-serif text-3xl font-bold tabular-nums text-shu-500">{chargeable} kg</dd>
         </div>
       </dl>
-      <p className="mt-5 text-xs leading-relaxed text-ink-400">Contoh dengan pembagi 5000 dan pembulatan ke atas per 0,1 kg, minimum 0,5 kg. Tarif, pembagi, dan aturan pembulatan yang berlaku tercantum di penawaran Anda.</p>
+      <p className="mt-5 text-xs leading-relaxed text-ink-400">Contoh dengan pembagi 5000 dan pembulatan ke atas per 0,1 kg, minimum 1 kg. Tarif, pembagi, dan aturan pembulatan yang berlaku tercantum di penawaran Anda.</p>
     </div>
   );
 }
