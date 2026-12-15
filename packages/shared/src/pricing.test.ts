@@ -223,11 +223,12 @@ describe('Hemat vs Langsung', () => {
     internalCostPerKg: 230_000,
     volumetricDivisor: 5000,
     weightRounding: 'ceil' as const,
-    roundingStepKg: 0.1,
+    roundingStepKg: 1,
     minChargeableKg: 1,
     varianceTolerancePercent: 5,
     hematEnabled: true,
     hematMinChargeableKg: 0.5,
+    hematRoundingStepKg: 0.1,
     hematPackingAllowancePercent: 10,
     hematPackingAllowanceMinKg: 0.1,
     repackFeeIdr: 0,
@@ -236,13 +237,19 @@ describe('Hemat vs Langsung', () => {
 
   it('Hemat ignores the box size; Langsung uses volumetric weight', () => {
     expect(chargeableWeight(0.6, bagBox, c, 'hemat').chargeableKg).toBe(0.6);
-    expect(chargeableWeight(0.6, bagBox, c, 'langsung').chargeableKg).toBe(2.7);
+    expect(chargeableWeight(0.6, bagBox, c, 'langsung').chargeableKg).toBe(3);
   });
   it('each mode has its own minimum', () => {
     expect(chargeableWeight(0.15, null, c, 'hemat').chargeableKg).toBe(0.5);
     expect(chargeableWeight(0.15, null, c, 'langsung').chargeableKg).toBe(1);
     expect(describeWeightRule(c, 'hemat')).toBe('dibulatkan ke atas per 0,1 kg, minimum 0,5 kg per pesanan');
-    expect(describeWeightRule(c)).toBe('dibulatkan ke atas per 0,1 kg, minimum 1 kg per pesanan');
+    expect(describeWeightRule(c)).toBe('dibulatkan ke atas per 1 kg, minimum 1 kg per pesanan');
+  });
+  it('each mode has its own rounding step', () => {
+    expect(chargeableWeight(1.23, null, c, 'hemat').chargeableKg).toBe(1.3);
+    expect(chargeableWeight(1.23, null, c, 'langsung').chargeableKg).toBe(2);
+    const { hematRoundingStepKg: _s, ...noStep } = c;
+    expect(chargeableWeight(1.23, null, noStep, 'hemat').chargeableKg).toBe(1.3);
   });
   it('Hemat quotes add a packing allowance (larger of 10% and 0.1 kg)', () => {
     expect(hematQuotedKg(0.6, c)).toBe(0.7);
@@ -250,7 +257,7 @@ describe('Hemat vs Langsung', () => {
   });
   it('prices both options; Hemat off or not allowed gives only Langsung', () => {
     const o = cargoOptions(0.6, bagBox, { ...c, repackFeeIdr: 10_000 });
-    expect(o.langsung).toMatchObject({ chargeableKg: 2.7, cargoIdr: 796_500, totalIdr: 796_500, etaText: 'sekitar 2 minggu' });
+    expect(o.langsung).toMatchObject({ chargeableKg: 3, cargoIdr: 885_000, totalIdr: 885_000, etaText: 'sekitar 2 minggu' });
     expect(o.hemat).toMatchObject({ basisKg: 0.7, chargeableKg: 0.7, cargoIdr: 206_500, repackFeeIdr: 10_000, totalIdr: 216_500, etaText: '4–6 minggu' });
     expect(cargoOptions(0.6, bagBox, c, false).hemat).toBeNull();
     expect(cargoOptions(0.6, bagBox, { ...c, hematEnabled: false }).hemat).toBeNull();

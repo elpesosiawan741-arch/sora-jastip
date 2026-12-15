@@ -38,7 +38,7 @@ Urutan kerja dari nol sampai order pertama dari pelanggan umum. Centang satu per
 - [ ] Super Admin menambah staf lain dari menu **Pengguna & Peran** (Finance, Order Admin, Japan Ops, Cargo Admin).
 - [ ] **Setting Umum**: nama usaha, WhatsApp, email, URL website, rekening pembayaran.
 - [ ] **Setting Harga**: kurs, tier markup, markup minimum, pembulatan, masa berlaku penawaran.
-- [ ] **Setting Kargo**: tarif pelanggan per kg, biaya internal per kg, langkah pembulatan 0,1 kg, berat minimum 1 kg, toleransi 5%.
+- [ ] **Setting Kargo**: tarif pelanggan per kg, biaya internal per kg, Langsung: langkah pembulatan 1 kg, minimum 1 kg; Hemat: langkah 0,1 kg, minimum 0,5 kg; toleransi 5%.
 - [ ] **Halaman Kebijakan**: baca keempat halaman, isi semua bagian kuning `[[...]]`, sesuaikan barang terlarang
       dengan daftar mitra kargo. Disarankan dibaca juga oleh orang yang paham hukum.
 - [ ] Coba **Kalkulator Harga** dengan 3–5 produk nyata dan cocokkan dengan hitungan manual Anda.

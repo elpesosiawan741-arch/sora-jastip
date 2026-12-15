@@ -41,7 +41,7 @@ export interface CargoSettings {
   internalCostPerKg: number;
   volumetricDivisor: number;
   weightRounding: WeightRounding;
-  /** Step for rounding up, in kg (1 = next whole kg, 0.5 = next half kg). */
+  /** Langsung rounding step, in kg (1 = next whole kg, 0.5 = next half kg). Hemat has its own (hematRoundingStepKg). */
   roundingStepKg: number;
   minChargeableKg: number;
   varianceTolerancePercent: number;
@@ -54,6 +54,8 @@ export interface CargoSettings {
    */
   hematEnabled?: boolean;
   hematMinChargeableKg?: number;
+  /** Rounding step for Hemat, in kg (Langsung uses roundingStepKg). */
+  hematRoundingStepKg?: number;
   /** Added to the estimated weight on Hemat quotes for packing material: the larger of this percent and the minimum kg. */
   hematPackingAllowancePercent?: number;
   hematPackingAllowanceMinKg?: number;
@@ -71,6 +73,7 @@ export const SHIPPING_MODE_LABEL: Record<ShippingMode, string> = { hemat: 'Hemat
 export const HEMAT_DEFAULTS = {
   hematEnabled: false,
   hematMinChargeableKg: 0.5,
+  hematRoundingStepKg: 0.1,
   hematPackingAllowancePercent: 10,
   hematPackingAllowanceMinKg: 0.1,
   repackFeeIdr: 0,
@@ -81,6 +84,7 @@ export const HEMAT_DEFAULTS = {
 export interface HematRules {
   hematEnabled: boolean;
   hematMinChargeableKg: number;
+  hematRoundingStepKg: number;
   hematPackingAllowancePercent: number;
   hematPackingAllowanceMinKg: number;
   repackFeeIdr: number;
@@ -93,6 +97,7 @@ export function hematRules(c: Partial<Pick<CargoSettings, keyof typeof HEMAT_DEF
   return {
     hematEnabled: c.hematEnabled ?? HEMAT_DEFAULTS.hematEnabled,
     hematMinChargeableKg: c.hematMinChargeableKg ?? HEMAT_DEFAULTS.hematMinChargeableKg,
+    hematRoundingStepKg: c.hematRoundingStepKg || HEMAT_DEFAULTS.hematRoundingStepKg,
     hematPackingAllowancePercent: c.hematPackingAllowancePercent ?? HEMAT_DEFAULTS.hematPackingAllowancePercent,
     hematPackingAllowanceMinKg: c.hematPackingAllowanceMinKg ?? HEMAT_DEFAULTS.hematPackingAllowanceMinKg,
     repackFeeIdr: c.repackFeeIdr ?? HEMAT_DEFAULTS.repackFeeIdr,
@@ -201,17 +206,18 @@ export function volumetricWeight(d: Dimensions, divisor: number): number {
   return (d.lengthCm * d.widthCm * d.heightCm) / divisor;
 }
 
-type WeightRules = Pick<CargoSettings, 'volumetricDivisor' | 'weightRounding' | 'roundingStepKg' | 'minChargeableKg' | 'hematMinChargeableKg'>;
+type WeightRules = Pick<CargoSettings, 'volumetricDivisor' | 'weightRounding' | 'roundingStepKg' | 'minChargeableKg' | 'hematMinChargeableKg' | 'hematRoundingStepKg'>;
 
 /**
- * Langsung (default): the larger of actual and volumetric weight, rounded, at least minChargeableKg.
- * Hemat: actual weight only (the parcel is repacked, packing included), at least hematMinChargeableKg.
+ * Langsung (default): the larger of actual and volumetric weight, rounded per roundingStepKg, at least minChargeableKg.
+ * Hemat: actual weight only (the parcel is repacked, packing included), rounded per hematRoundingStepKg,
+ * at least hematMinChargeableKg.
  */
 export function chargeableWeight(actualKg: number, d: Dimensions | null, c: WeightRules, mode: ShippingMode = 'langsung'): ChargeableWeight {
   const volumetricKg = d ? volumetricWeight(d, c.volumetricDivisor) : 0;
   let kg = mode === 'hemat' ? actualKg : Math.max(actualKg, volumetricKg);
   if (c.weightRounding === 'ceil') {
-    const step = c.roundingStepKg > 0 ? c.roundingStepKg : 1;
+    const step = roundingStepFor(c, mode);
     // small epsilon avoids 2.0000000001 rounding up to 3
     kg = Math.ceil(kg / step - 1e-9) * step;
   }
@@ -297,14 +303,19 @@ function kgText(n: number): string {
  * Built from settings so the text never disagrees with what is charged.
  */
 export function describeWeightRule(
-  c: Pick<CargoSettings, 'weightRounding' | 'roundingStepKg' | 'minChargeableKg' | 'hematMinChargeableKg'>,
+  c: Pick<CargoSettings, 'weightRounding' | 'roundingStepKg' | 'minChargeableKg' | 'hematMinChargeableKg' | 'hematRoundingStepKg'>,
   mode: ShippingMode = 'langsung',
 ): string {
   const parts: string[] = [];
-  if (c.weightRounding === 'ceil') parts.push(`dibulatkan ke atas per ${kgText(c.roundingStepKg > 0 ? c.roundingStepKg : 1)}`);
+  if (c.weightRounding === 'ceil') parts.push(`dibulatkan ke atas per ${kgText(roundingStepFor(c, mode))}`);
   const min = minChargeableFor(c, mode);
   if (min > 0) parts.push(`minimum ${kgText(min)} per pesanan`);
   return parts.join(', ');
+}
+
+export function roundingStepFor(c: Pick<CargoSettings, 'roundingStepKg' | 'hematRoundingStepKg'>, mode: ShippingMode): number {
+  const step = mode === 'hemat' ? (c.hematRoundingStepKg ?? HEMAT_DEFAULTS.hematRoundingStepKg) : c.roundingStepKg;
+  return step > 0 ? step : 1;
 }
 
 export function minChargeableFor(c: Pick<CargoSettings, 'minChargeableKg' | 'hematMinChargeableKg'>, mode: ShippingMode): number {
