@@ -113,7 +113,7 @@ export const DEFAULT_LEGAL: LegalSettings = {
 - Ongkir kurir dari kota kedatangan ke alamat Anda dibayar langsung ke kurir atau COD, tidak lewat kami.
 
 ## Berat aktual dan selisih ongkos kargo
-- Ongkos kargo di penawaran dihitung dari estimasi berat. Setiap pesanan dikemas dan ditimbang sendiri, berat tertagih dibulatkan ke atas per 0,1 kg dengan minimum 0,5 kg per pesanan.
+- Ongkos kargo di penawaran dihitung dari estimasi berat. Setiap pesanan dikemas dan ditimbang sendiri, berat tertagih dibulatkan ke atas per 0,1 kg dengan minimum 1 kg per pesanan.
 - Jika ongkos kargo aktual lebih mahal lebih dari 5% dari estimasi, Anda akan diminta menyetujui dan membayar seluruh selisihnya sebelum paket dikirim.
 - Jika lebih murah, harga tetap sesuai penawaran.
 

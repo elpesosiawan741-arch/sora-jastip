@@ -30,7 +30,7 @@ const INITIAL = {
     volumetricDivisor: 5000,
     weightRounding: 'ceil',
     roundingStepKg: 0.1, // pricing strategy (2026-12-15): per 0.1 kg
-    minChargeableKg: 0.5, // pricing strategy (2026-12-15): 0.5 kg per order (was 1 kg, decision #6)
+    minChargeableKg: 1, // 2026-12-15: 1 kg per order until Hemat (repack, 0.5 kg minimum) ships
     varianceTolerancePercent: 5,
   }),
   general: generalSettingsSchema.parse({
