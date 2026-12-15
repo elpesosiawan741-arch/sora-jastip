@@ -16,6 +16,7 @@ interface Report {
     operatingProfitIdr: number;
     marginPercent: number | null;
   };
+  byShippingMode?: { mode: 'hemat' | 'langsung'; orders: number; revenueIdr: number; contributionIdr: number; marginPercent: number | null }[];
   expensesByCategory: { id: string; label: string; amountIdr: number }[];
   balances: { customerAdvancesIdr: number; creditOwedIdr: number };
   orders: {
@@ -23,6 +24,7 @@ interface Report {
     orderNo: string;
     customerName: string;
     deliveredAt: string;
+    shippingMode?: 'hemat' | 'langsung';
     netRevenueIdr: number;
     purchaseCostIdr: number;
     cargoCostIdr: number;
@@ -113,7 +115,10 @@ export function ReportsPage() {
                         <tr key={o.orderId}>
                           <td className="py-1.5">
                             <Link to={`/orders/${o.orderId}`} className="font-medium text-brand-700">{o.orderNo}</Link>
-                            <span className="block text-xs text-ink-500">{o.customerName} · {formatDateTime(o.deliveredAt)}</span>
+                            <span className="block text-xs text-ink-500">
+                              {o.customerName} · {formatDateTime(o.deliveredAt)}
+                              {o.shippingMode === 'hemat' && ' · Hemat'}
+                            </span>
                           </td>
                           <td className="py-1.5 text-right">{formatIdr(o.netRevenueIdr)}</td>
                           <td className="py-1.5 text-right">{formatIdr(o.purchaseCostIdr + o.cargoCostIdr + o.otherCostIdr)}</td>
@@ -123,6 +128,22 @@ export function ReportsPage() {
                       ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+              {d.byShippingMode?.some((m) => m.mode === 'hemat' && m.orders > 0) && (
+                <div className="mt-4 rounded-lg bg-ink-50 p-3 text-sm">
+                  <p className="text-xs font-semibold text-ink-600">Per cara kirim</p>
+                  <ul className="mt-1 space-y-1">
+                    {d.byShippingMode.map((m) => (
+                      <li key={m.mode} className="flex flex-wrap justify-between gap-2">
+                        <span>{m.mode === 'hemat' ? 'Hemat' : 'Langsung'} · {m.orders} order</span>
+                        <span>
+                          kontribusi {formatIdr(m.contributionIdr)}
+                          {m.marginPercent != null && ` (${m.marginPercent}%)`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
             </Card>
