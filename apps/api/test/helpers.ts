@@ -19,6 +19,11 @@ export async function resetEmulators() {
 
 export async function seed() {
   await seedSettings(() => undefined);
+  // Fixtures and expected amounts here were written for whole-kg rounding with a 1 kg minimum.
+  // Production now seeds 0.1 kg steps and a 0.5 kg minimum; that rule is covered by the shared unit tests.
+  const cargo = db().collection('settings').doc('cargo');
+  const snap = await cargo.get();
+  await cargo.update({ value: { ...snap.data()!.value, roundingStepKg: 1, minChargeableKg: 1 } });
 }
 
 export const TEST_METHODS = [

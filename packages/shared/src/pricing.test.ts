@@ -3,6 +3,7 @@ import {
   cargoVariance,
   cargoSettlement,
   chargeableWeight,
+  describeWeightRule,
   cargoCustomerCharge,
   cargoInternalCost,
   priceProductLine,
@@ -193,5 +194,22 @@ describe('cargoSettlement', () => {
   });
   it('charges everything when nothing was quoted for cargo', () => {
     expect(cargoSettlement(0, 295_000, c)).toMatchObject({ outcome: 'extra_charge', amountIdr: 295_000 });
+  });
+});
+
+describe('describeWeightRule', () => {
+  it('describes step and minimum in Indonesian number format', () => {
+    expect(describeWeightRule({ weightRounding: 'ceil', roundingStepKg: 0.1, minChargeableKg: 0.5 })).toBe(
+      'dibulatkan ke atas per 0,1 kg, minimum 0,5 kg per pesanan',
+    );
+  });
+  it('omits parts that do not apply', () => {
+    expect(describeWeightRule({ weightRounding: 'none', roundingStepKg: 1, minChargeableKg: 0 })).toBe('');
+  });
+  it('charges 0.2 kg as the 0.5 kg minimum and 1.23 kg as 1.3 kg', () => {
+    const c = { volumetricDivisor: 5000, weightRounding: 'ceil' as const, roundingStepKg: 0.1, minChargeableKg: 0.5 };
+    expect(chargeableWeight(0.2, null, c).chargeableKg).toBe(0.5);
+    expect(chargeableWeight(1.23, null, c).chargeableKg).toBe(1.3);
+    expect(chargeableWeight(1.2, null, c).chargeableKg).toBe(1.2);
   });
 });

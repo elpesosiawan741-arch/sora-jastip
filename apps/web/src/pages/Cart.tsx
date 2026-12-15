@@ -143,7 +143,7 @@ export function CartPage() {
                         <dt className="text-ink-600">
                           Penyesuaian berat kargo
                           <span className="block text-xs text-ink-500">
-                            Berat {kg(quote.totalWeightKg)}, ditagih {kg(quote.chargeableKg)} (dibulatkan per kg)
+                            Berat {kg(quote.totalWeightKg)}, ditagih {kg(quote.chargeableKg)} ({quote.weightRule})
                           </span>
                         </dt>
                         <dd className="font-medium">{formatIdr(quote.cargoAdjustmentIdr)}</dd>
@@ -157,7 +157,7 @@ export function CartPage() {
                 )}
                 {quote && quote.cargoAdjustmentIdr > 0 && (
                   <p className="mt-3 text-xs leading-relaxed text-ink-600">
-                    Ongkir kargo dihitung per kg dari total berat pesanan. Masih ada ruang {kg(Math.max(0, quote.chargeableKg - quote.totalWeightKg))} tanpa tambahan ongkir.{' '}
+                    Ongkir kargo dihitung dari total berat pesanan, {quote.weightRule}. Masih ada ruang {kg(Math.max(0, quote.chargeableKg - quote.totalWeightKg))} tanpa tambahan ongkir.{' '}
                     <Link to="/toko" className="text-brand-700 underline">
                       Tambah barang
                     </Link>

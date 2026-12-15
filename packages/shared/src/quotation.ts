@@ -230,7 +230,7 @@ export function describeCargoWeight(
     return {
       summary: `Berat asli ${kg(c.estimatedWeightKg)} · berat volume ${kg(volumetricKg)}${box} → ${tail}`,
       note:
-        'Ongkir kargo udara dihitung dari yang lebih besar antara berat asli dan berat volume (ukuran kardus), lalu dibulatkan ke atas per kg. ' +
+        'Ongkir kargo udara dihitung dari yang lebih besar antara berat asli dan berat volume (ukuran kardus), lalu dibulatkan ke atas. ' +
         'Barang ini ringan tapi kardusnya cukup besar, jadi yang dipakai berat volume.',
     };
   }

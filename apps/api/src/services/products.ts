@@ -25,6 +25,7 @@ import {
   type productUpdateSchema,
   type ProductCapture,
   storeBillableKg,
+  describeWeightRule,
   variantDimensions,
   variantDisplayLabel,
   variantOptionProblems,
@@ -687,6 +688,7 @@ export async function getCatalogProduct(slugOrId: string): Promise<StoreProductD
     })),
     cargoTariffPerKg: cargo.value.customerTariffPerKg,
     minChargeableKg: cargo.value.minChargeableKg,
+    weightRule: describeWeightRule(cargo.value),
   };
 }
 
@@ -762,6 +764,7 @@ export async function quoteCart(lines: CartLine[]): Promise<StoreQuoteView> {
     totalWeightKg: q?.totalWeightKg ?? 0,
     chargeableKg: q?.quote.cargo?.chargeableKg ?? 0,
     cargoAdjustmentIdr: q?.cargoAdjustmentIdr ?? 0,
+    weightRule: describeWeightRule(cargo.value),
     totalIdr: q?.quote.totals.totalIdr ?? 0,
     problems: resolved.filter((r) => r.problem).map((r) => ({ productId: r.line.productId, variantId: r.line.variantId, message: r.problem! })),
   };
