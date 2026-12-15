@@ -32,6 +32,13 @@ const INITIAL = {
     roundingStepKg: 0.1, // pricing strategy (2026-12-15): per 0.1 kg
     minChargeableKg: 1, // 2026-12-15: 1 kg per order until Hemat (repack, 0.5 kg minimum) ships
     varianceTolerancePercent: 5,
+    hematEnabled: false, // Hemat vs Langsung (2026-12-15): switched on by Super Admin once the flow is ready
+    hematMinChargeableKg: 0.5,
+    hematPackingAllowancePercent: 10,
+    hematPackingAllowanceMinKg: 0.1,
+    repackFeeIdr: 0, // still being decided
+    hematEtaText: '4–6 minggu',
+    langsungEtaText: 'sekitar 2 minggu',
   }),
   general: generalSettingsSchema.parse({
     businessName: 'Sora Jastip',
