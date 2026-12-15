@@ -34,6 +34,8 @@ interface PreviewResult {
     productMarkupIdr: number;
     cargoInternalCostIdr?: number;
     cargoMarginIdr?: number;
+    hematCargoInternalCostIdr?: number;
+    hematCargoMarginIdr?: number;
   };
   pricingVersion: number;
   cargoVersion: number;
@@ -119,6 +121,11 @@ function QuotationItem({ q, current }: { q: QuotationDoc & { id: string }; curre
       {open && (
         <div className="mt-3 space-y-2 text-sm">
           <CustomerBreakdown q={q} />
+          {q.status === 'accepted' ? (
+            <p className="text-xs font-medium text-ink-700">Pengiriman dipilih: {q.shippingMode === 'hemat' ? 'Hemat (repack)' : 'Langsung'}</p>
+          ) : (
+            <HematOptionSummary q={q} />
+          )}
           <p className="text-xs text-ink-500">
             Berlaku sampai {formatDateTime(q.expiresAt)}
             {q.rejectReason && ` · Alasan tolak: ${q.rejectReason}`}
@@ -164,6 +171,12 @@ function CustomerBreakdown({ q }: { q: Pick<QuotationDoc, 'lines' | 'extras' | '
             <td className="py-1.5 text-right">{formatIdr(q.cargo.amountIdr)}</td>
           </tr>
         )}
+        {!!q.cargo?.repackFeeIdr && (
+          <tr>
+            <td className="py-1.5">Biaya repack</td>
+            <td className="py-1.5 text-right">{formatIdr(q.cargo.repackFeeIdr)}</td>
+          </tr>
+        )}
         {q.serviceCharge && (
           <tr>
             <td className="py-1.5">{q.serviceCharge.label}</td>
@@ -190,6 +203,21 @@ function CustomerBreakdown({ q }: { q: Pick<QuotationDoc, 'lines' | 'extras' | '
         )}
       </tbody>
     </table>
+  );
+}
+
+function HematOptionSummary({ q }: { q: Pick<QuotationDoc, 'hematOption'> }) {
+  const h = q.hematOption;
+  if (!h) return <p className="text-xs text-ink-500">Hanya pengiriman Langsung yang ditawarkan.</p>;
+  return (
+    <div className="rounded-lg bg-emerald-50 p-3 text-xs text-emerald-950 ring-1 ring-emerald-100">
+      <p className="font-semibold">Opsi Hemat juga ditawarkan (pelanggan memilih saat menyetujui)</p>
+      <p className="mt-1">
+        {describeCargoWeight(h.cargo).summary}: kargo {formatIdr(h.cargo.amountIdr)}
+        {h.cargo.repackFeeIdr ? ` + repack ${formatIdr(h.cargo.repackFeeIdr)}` : ''} · total {formatIdr(h.totals.totalIdr)}
+        {h.cargo.etaText ? ` · ${h.cargo.etaText}` : ''}
+      </p>
+    </div>
   );
 }
 
@@ -221,6 +249,7 @@ function QuotationBuilder({ order, onDone }: { order: OrderDoc & { id: string };
     { label: 'Pajak Jepang', amountJpy: '' },
   ]);
   const [weight, setWeight] = useState('');
+  const [allowHemat, setAllowHemat] = useState(true);
   const [dims, setDims] = useState({ lengthCm: '', widthCm: '', heightCm: '' });
   const [ai, setAi] = useState<AiEstimate | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
@@ -243,6 +272,7 @@ function QuotationBuilder({ order, onDone }: { order: OrderDoc & { id: string };
             dimensions: hasDims ? { lengthCm: Number(dims.lengthCm), widthCm: Number(dims.widthCm), heightCm: Number(dims.heightCm) } : null,
             source,
             aiEstimateId: ai?.id ?? null,
+            allowHemat,
           }
         : null,
       serviceChargeIdr: Number(service.amount) || 0,
@@ -352,6 +382,15 @@ function QuotationBuilder({ order, onDone }: { order: OrderDoc & { id: string };
             </Field>
           ))}
         </div>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 rounded" checked={allowHemat} onChange={(e) => setAllowHemat(e.target.checked)} />
+          <span>
+            Tawarkan juga pengiriman <strong>Hemat</strong> (repack, tanpa berat volume)
+            <span className="block text-xs text-ink-500">
+              Matikan untuk figure, barang yang kardusnya harus utuh, atau barang besar. Hanya muncul ke pelanggan bila Hemat aktif di Setting Kargo.
+            </span>
+          </span>
+        </label>
       </fieldset>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -382,11 +421,13 @@ function QuotationBuilder({ order, onDone }: { order: OrderDoc & { id: string };
         <div className="space-y-3 rounded-xl bg-white p-4 ring-1 ring-ink-100">
           <p className="text-sm font-semibold">Yang dilihat pelanggan</p>
           <CustomerBreakdown q={preview.customer} />
+          <HematOptionSummary q={preview.customer} />
           <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-950">
             Internal: kurs {preview.internal.rate} · markup{' '}
             {preview.internal.lines.map((l) => `#${l.position + 1} ${l.markupPercent}%${l.minMarkupApplied ? ' (min)' : ''}`).join(', ')} · total markup{' '}
             {formatIdr(preview.internal.productMarkupIdr)}
-            {preview.internal.cargoMarginIdr != null && ` · margin kargo ${formatIdr(preview.internal.cargoMarginIdr)}`} · setting harga v
+            {preview.internal.cargoMarginIdr != null && ` · margin kargo ${formatIdr(preview.internal.cargoMarginIdr)}`}
+            {preview.internal.hematCargoMarginIdr != null && ` (Hemat ${formatIdr(preview.internal.hematCargoMarginIdr)})`} · setting harga v
             {preview.pricingVersion}, kargo v{preview.cargoVersion}
           </div>
         </div>

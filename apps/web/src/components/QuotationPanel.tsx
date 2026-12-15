@@ -11,6 +11,7 @@ import {
   type OrderDoc,
   type PaymentDoc,
   type QuotationDoc,
+  type ShippingMode,
   describeCargoWeight,
 } from '@sora/shared';
 
@@ -54,6 +55,7 @@ export function QuotationBreakdown({ q }: { q: QuotationDoc }) {
       {q.cargo && describeCargoWeight(q.cargo).note && (
         <p className="my-2 rounded-lg bg-brand-50 px-3 py-2 text-xs text-ink-700">{describeCargoWeight(q.cargo).note}</p>
       )}
+      {!!q.cargo?.repackFeeIdr && <Row label="Biaya repack" value={formatIdr(q.cargo.repackFeeIdr)} />}
       {q.serviceCharge && <Row label={q.serviceCharge.label} value={formatIdr(q.serviceCharge.amountIdr)} />}
       {q.adjustmentIdr !== 0 && <Row label={q.adjustmentIdr < 0 ? 'Potongan harga' : 'Penyesuaian'} value={formatIdr(q.adjustmentIdr)} />}
       <Row label="Total" value={formatIdr(q.totals.totalIdr)} strong />
@@ -125,12 +127,18 @@ function QuotationCard({ order, q }: { order: OrderDoc; q: QuotationDoc }) {
   const [reason, setReason] = useState('');
   const open = q.status === 'sent' && order.status === 'quotation_sent';
   const expired = open && new Date(q.expiresAt).getTime() < Date.now();
+  const offersHemat = open && !!q.hematOption;
+  const [mode, setMode] = useState<ShippingMode>('hemat');
+  // While choosing, the breakdown shows the option picked; once accepted the stored figures are already the chosen ones.
+  const shown: QuotationDoc = offersHemat && mode === 'hemat' ? { ...q, cargo: q.hematOption!.cargo, totals: q.hematOption!.totals } : q;
 
   async function decide(kind: 'accept' | 'reject') {
     setError(null);
     setBusy(kind);
     try {
-      await api(`/orders/${order.id}/quotations/${q.id}/${kind}`, { body: kind === 'reject' ? { reason } : {} });
+      await api(`/orders/${order.id}/quotations/${q.id}/${kind}`, {
+        body: kind === 'reject' ? { reason } : { shippingMode: offersHemat ? mode : 'langsung' },
+      });
       setRejecting(false);
     } catch (e) {
       setError(errorMessage(e));
@@ -160,8 +168,32 @@ function QuotationCard({ order, q }: { order: OrderDoc; q: QuotationDoc }) {
           Di tagihan, ongkir kargo digabung untuk seluruh pesanan sesuai total berat, jadi harga per barang tampil tanpa ongkir. Totalnya sama dengan di keranjang.
         </p>
       )}
+      {offersHemat && (
+        <fieldset className="mt-4">
+          <legend className="text-sm font-semibold text-ink-900">Pilih cara kirim</legend>
+          <div className="mt-2 grid gap-3 sm:grid-cols-2">
+            <ShippingChoice
+              selected={mode === 'hemat'}
+              onSelect={() => setMode('hemat')}
+              title="Hemat"
+              eta={q.hematOption!.cargo.etaText}
+              total={q.hematOption!.totals.totalIdr}
+              note="Barang dikeluarkan dari kardus toko dan dikemas ulang dengan rapat. Ongkir dihitung dari berat asli."
+            />
+            <ShippingChoice
+              selected={mode === 'langsung'}
+              onSelect={() => setMode('langsung')}
+              title="Langsung"
+              eta={q.cargo?.etaText}
+              total={q.totals.totalIdr}
+              note="Dikirim apa adanya dengan kardus toko, lebih cepat. Ongkir memakai berat volume bila kardusnya besar."
+            />
+          </div>
+        </fieldset>
+      )}
+      {!open && q.shippingMode === 'hemat' && <p className="mt-3 text-sm text-ink-700">Cara kirim: <strong>Hemat</strong> (repack)</p>}
       <div className="mt-4">
-        <QuotationBreakdown q={q} />
+        <QuotationBreakdown q={shown} />
       </div>
       <p className="mt-3 text-xs text-ink-500">
         Ongkir dihitung dari estimasi berat. Jika berat aktual saat ditimbang berbeda lebih dari batas toleransi, selisihnya akan kami infokan.
@@ -171,7 +203,7 @@ function QuotationCard({ order, q }: { order: OrderDoc; q: QuotationDoc }) {
           {!rejecting ? (
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button onClick={() => decide('accept')} loading={busy === 'accept'} disabled={!!busy}>
-                Setujui & lanjut bayar
+                {offersHemat ? `Setujui (${mode === 'hemat' ? 'Hemat' : 'Langsung'}) & lanjut bayar` : 'Setujui & lanjut bayar'}
               </Button>
               <Button variant="secondary" onClick={() => setRejecting(true)} disabled={!!busy}>
                 Tolak penawaran
@@ -197,6 +229,27 @@ function QuotationCard({ order, q }: { order: OrderDoc; q: QuotationDoc }) {
       {expired && <Alert tone="warning" className="mt-4">Penawaran ini sudah lewat batas waktu. Hubungi admin untuk penawaran baru.</Alert>}
       {error && <Alert tone="error" className="mt-3">{error}</Alert>}
     </Card>
+  );
+}
+
+function ShippingChoice(props: { selected: boolean; onSelect: () => void; title: string; eta?: string; total: number; note: string }) {
+  return (
+    <button
+      type="button"
+      onClick={props.onSelect}
+      aria-pressed={props.selected}
+      className={cx(
+        'rounded-xl p-4 text-left ring-1 transition',
+        props.selected ? 'bg-brand-50 ring-2 ring-brand-600' : 'bg-white ring-ink-200 hover:ring-ink-300',
+      )}
+    >
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="font-semibold text-ink-900">{props.title}</span>
+        {props.eta && <span className="text-xs text-ink-600">{props.eta}</span>}
+      </span>
+      <span className="mt-1 block text-lg font-bold text-ink-900">{formatIdr(props.total)}</span>
+      <span className="mt-1 block text-xs leading-relaxed text-ink-600">{props.note}</span>
+    </button>
   );
 }
 

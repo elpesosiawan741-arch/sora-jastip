@@ -72,6 +72,7 @@ export function OrderDetailPage() {
               <h1 className="text-2xl font-bold tracking-tight">
                 {o.orderNo}
                 {o.source === 'store' && <span className="ml-2 rounded-full bg-violet-50 px-2.5 py-1 align-middle text-xs font-semibold text-violet-700">Dari Toko</span>}
+                {o.shippingMode === 'hemat' && <span className="ml-2 rounded-full bg-emerald-50 px-2.5 py-1 align-middle text-xs font-semibold text-emerald-700">Hemat (repack)</span>}
               </h1>
               <p className="mt-1 text-sm text-ink-600">
                 Dibuat {formatDateTime(o.createdAt)} · status diubah {formatDateTime(o.statusUpdatedAt)}

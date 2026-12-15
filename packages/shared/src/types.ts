@@ -1,7 +1,7 @@
 import type { OrderStatus, ProductStatus, CustomerStatus } from './status';
 import type { Role } from './roles';
 import type { Address, PaymentPolicy } from './schemas';
-import type { PricingSettings, CargoSettings, Dimensions } from './pricing';
+import type { PricingSettings, CargoSettings, Dimensions, ShippingMode } from './pricing';
 import type { QuotationStatus, PaymentStatus } from './quotation';
 
 /** Timestamps cross the API as ISO strings; in Firestore they are Timestamp objects. */
@@ -51,6 +51,8 @@ export interface OrderDoc {
   courier?: { courier: string; trackingNo: string; at: IsoDate } | null;
   /** Storefront: 'store' orders come from the shop with an auto-accepted quotation; absent = custom request. */
   source?: 'request' | 'store';
+  /** Set when the quotation is accepted (missing = langsung). */
+  shippingMode?: ShippingMode;
   storeLines?: { productId: string; variantId: string; quantity: number }[];
   /** Phase 4 */
   refundedIdr?: number;
@@ -173,6 +175,30 @@ export interface PaymentMethodSnapshot {
   instructions: string;
 }
 
+export interface QuotationCargoView {
+  estimatedWeightKg: number;
+  dimensions: Dimensions | null;
+  volumetricKg?: number;
+  chargeableKg: number;
+  tariffPerKg: number;
+  amountIdr: number;
+  mode?: ShippingMode;
+  quotedWeightKg?: number;
+  repackFeeIdr?: number;
+  etaText?: string;
+}
+
+export interface QuotationTotalsView {
+  itemsIdr: number;
+  extrasIdr: number;
+  cargoIdr: number;
+  serviceIdr: number;
+  adjustmentIdr: number;
+  totalIdr: number;
+  dueNowIdr: number;
+  dueLaterIdr: number;
+}
+
 /** Customer-readable quotation. Markup, rate, internal cost and adjustment reason live in quotationInternals. */
 export interface QuotationDoc {
   id: string;
@@ -183,19 +209,17 @@ export interface QuotationDoc {
   status: QuotationStatus;
   lines: { itemId: string; position: number; name: string; quantity: number; priceJpy: number; lineTotalIdr: number }[];
   extras: { label: string; amountJpy: number; amountIdr: number }[];
-  cargo: { estimatedWeightKg: number; dimensions: Dimensions | null; volumetricKg?: number; chargeableKg: number; tariffPerKg: number; amountIdr: number } | null;
+  cargo: QuotationCargoView | null;
   serviceCharge: { label: string; amountIdr: number } | null;
   adjustmentIdr: number;
-  totals: {
-    itemsIdr: number;
-    extrasIdr: number;
-    cargoIdr: number;
-    serviceIdr: number;
-    adjustmentIdr: number;
-    totalIdr: number;
-    dueNowIdr: number;
-    dueLaterIdr: number;
-  };
+  totals: QuotationTotalsView;
+  /**
+   * Set when the quotation also offers Hemat: the cargo and totals the customer gets by choosing it.
+   * The main cargo/totals are Langsung until the customer accepts Hemat; then they are swapped in.
+   */
+  hematOption?: { cargo: QuotationCargoView; totals: QuotationTotalsView } | null;
+  /** Chosen on acceptance (missing = langsung). */
+  shippingMode?: ShippingMode;
   paymentPolicy: PaymentPolicy;
   paymentMethods: PaymentMethodSnapshot[];
   customerMessage: string;

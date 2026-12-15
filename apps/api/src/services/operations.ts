@@ -9,6 +9,7 @@ import {
   chargeableWeight,
   ORDER_STATUS_LABELS,
   type CargoSettings,
+  type ShippingMode,
   type OrderStatus,
   type ProductStatus,
   type issueResolutionSchema,
@@ -320,7 +321,9 @@ export async function weighOrder(actor: AuthUser, orderId: string, input: z.outp
     // The tariff and rounding rules the customer accepted stay in force.
     const snap = (internalSnap?.data()?.cargoSnapshot as CargoSettings | undefined) ?? current.value;
     const rules: CargoSettings = { ...current.value, ...snap };
-    const w = chargeableWeight(input.weightKg, input.dimensions, rules);
+    // Hemat parcels are repacked: charged on scale weight (packing included), no volumetric weight.
+    const mode = (order.shippingMode as ShippingMode | undefined) ?? 'langsung';
+    const w = chargeableWeight(input.weightKg, mode === 'hemat' ? null : input.dimensions, rules, mode);
     const amountIdr = cargoCustomerCharge(w.chargeableKg, rules);
     const quotedIdr = (qSnap?.data()?.cargo?.amountIdr as number | undefined) ?? 0;
     const s = cargoSettlement(quotedIdr, amountIdr, rules);

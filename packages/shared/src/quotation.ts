@@ -6,11 +6,14 @@ import {
   cargoCustomerCharge,
   cargoInternalCost,
   chargeableWeight,
+  hematQuotedKg,
+  hematRules,
   priceProductLine,
   quotationRate,
   type CargoSettings,
   type Dimensions,
   type PricingSettings,
+  type ShippingMode,
 } from './pricing';
 import type { PaymentPolicy } from './schemas';
 
@@ -32,6 +35,8 @@ export interface QuoteExtraInput {
 export interface QuoteCargoInput {
   estimatedWeightKg: number;
   dimensions: Dimensions | null;
+  /** Default langsung. Hemat: weight + packing allowance, no volumetric weight, plus the repack fee. */
+  mode?: ShippingMode;
 }
 
 export interface QuoteAdjustmentInput {
@@ -75,7 +80,14 @@ export interface QuoteCargoLine {
   volumetricKg: number;
   chargeableKg: number;
   tariffPerKg: number;
+  /** Cargo only; the 5% reweigh rule compares against this. */
   amountIdr: number;
+  /** Missing on quotations made before Hemat existed = langsung. */
+  mode?: ShippingMode;
+  /** Hemat: estimated weight plus packing allowance, the weight the charge is based on. */
+  quotedWeightKg?: number;
+  /** Hemat repack fee; included in totals.cargoIdr. */
+  repackFeeIdr?: number;
 }
 
 export interface QuoteTotals {
@@ -139,7 +151,9 @@ export function buildQuotation(
   let cargoLine: QuoteCargoLine | null = null;
   let cargoInternal = 0;
   if (input.cargo && input.cargo.estimatedWeightKg > 0) {
-    const w = chargeableWeight(input.cargo.estimatedWeightKg, input.cargo.dimensions, cargo);
+    const mode = input.cargo.mode ?? 'langsung';
+    const basisKg = mode === 'hemat' ? hematQuotedKg(input.cargo.estimatedWeightKg, cargo) : input.cargo.estimatedWeightKg;
+    const w = chargeableWeight(basisKg, mode === 'hemat' ? null : input.cargo.dimensions, cargo, mode);
     cargoLine = {
       estimatedWeightKg: input.cargo.estimatedWeightKg,
       dimensions: input.cargo.dimensions,
@@ -147,6 +161,8 @@ export function buildQuotation(
       chargeableKg: w.chargeableKg,
       tariffPerKg: cargo.customerTariffPerKg,
       amountIdr: cargoCustomerCharge(w.chargeableKg, cargo),
+      mode,
+      ...(mode === 'hemat' ? { quotedWeightKg: basisKg, repackFeeIdr: hematRules(cargo).repackFeeIdr } : {}),
     };
     cargoInternal = cargoInternalCost(w.chargeableKg, cargo);
   }
@@ -154,7 +170,7 @@ export function buildQuotation(
   const productIdr = sum(lines.map((l) => l.productIdr));
   const markupIdr = sum(lines.map((l) => l.markupIdr));
   const extrasIdr = sum(extras.map((e) => e.amountIdr));
-  const cargoIdr = cargoLine?.amountIdr ?? 0;
+  const cargoIdr = (cargoLine?.amountIdr ?? 0) + (cargoLine?.repackFeeIdr ?? 0);
   const serviceIdr = Math.max(0, Math.round(input.serviceChargeIdr || 0));
   const adjustmentIdr = input.adjustment ? Math.round(input.adjustment.amountIdr) : 0;
   const totalIdr = productIdr + markupIdr + extrasIdr + cargoIdr + serviceIdr + adjustmentIdr;
@@ -219,9 +235,16 @@ export interface CargoWeightText {
  * volume (box size) weight, not the scale weight, decided the charge.
  */
 export function describeCargoWeight(
-  c: Pick<QuoteCargoLine, 'estimatedWeightKg' | 'dimensions' | 'chargeableKg'> & { volumetricKg?: number },
+  c: Pick<QuoteCargoLine, 'estimatedWeightKg' | 'dimensions' | 'chargeableKg'> & { volumetricKg?: number; mode?: ShippingMode; quotedWeightKg?: number },
   tariffText?: string,
 ): CargoWeightText {
+  if (c.mode === 'hemat') {
+    const basis = c.quotedWeightKg ?? c.estimatedWeightKg;
+    return {
+      summary: `Hemat (repack): estimasi berat ${kg(c.estimatedWeightKg)}${basis > c.estimatedWeightKg ? ` + bahan packing = ${kg(basis)}` : ''} → ditagih ${kg(c.chargeableKg)}${tariffText ? ` × ${tariffText}` : ''} (dibulatkan ke atas)`,
+      note: 'Barang dikeluarkan dari kardus toko dan dikemas ulang dengan rapat, jadi ongkir dihitung dari berat asli paket, bukan ukuran kardus.',
+    };
+  }
   const volumetricKg = c.volumetricKg ?? 0;
   const byVolume = c.dimensions != null && volumetricKg > c.estimatedWeightKg;
   const box = c.dimensions ? ` (kardus ${c.dimensions.lengthCm} × ${c.dimensions.widthCm} × ${c.dimensions.heightCm} cm)` : '';

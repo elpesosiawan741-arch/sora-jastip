@@ -319,7 +319,7 @@ export function ShippingPanel({ order }: { order: OrderDoc & { id: string } }) {
           {order.courier.trackingNo && ` · resi ${order.courier.trackingNo}`}
         </p>
       )}
-      {canWeigh && <WeighForm orderId={order.id} again={!!c} />}
+      {canWeigh && <WeighForm orderId={order.id} again={!!c} hemat={order.shippingMode === 'hemat'} />}
       {canCourier && <CourierForm orderId={order.id} current={order.courier ?? null} />}
     </Card>
   );
@@ -360,7 +360,7 @@ function ExtraChargeRow({ order }: { order: OrderDoc & { id: string } }) {
   );
 }
 
-function WeighForm({ orderId, again }: { orderId: string; again: boolean }) {
+function WeighForm({ orderId, again, hemat }: { orderId: string; again: boolean; hemat: boolean }) {
   const a = useAction();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ weightKg: '', lengthCm: '', widthCm: '', heightCm: '', note: '' });
@@ -383,6 +383,11 @@ function WeighForm({ orderId, again }: { orderId: string; again: boolean }) {
         })
       }
     >
+      {hemat && (
+        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900 sm:col-span-2">
+          Order <strong>Hemat</strong>: repack dulu, lalu timbang paket beserta bahan packing. Ukuran kardus tidak dipakai untuk tagihan.
+        </p>
+      )}
       <Field label="Berat paket (kg)"><Input type="number" step="0.01" min={0} value={f.weightKg} onChange={set('weightKg')} required /></Field>
       <div className="grid grid-cols-3 gap-2">
         <Field label="P (cm)"><Input type="number" min={0} value={f.lengthCm} onChange={set('lengthCm')} /></Field>

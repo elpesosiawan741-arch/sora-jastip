@@ -77,6 +77,7 @@ export function OrdersPage() {
                       {o.orderNo}
                     </Link>
                     {o.source === 'store' && <span className="ml-2 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700">Toko</span>}
+                    {o.shippingMode === 'hemat' && <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Hemat</span>}
                   </td>
                   <td className="px-4 py-3">{o.customerName}</td>
                   <td className="px-4 py-3">{o.itemCount}</td>

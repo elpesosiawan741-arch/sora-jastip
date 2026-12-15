@@ -3,10 +3,12 @@ import {
   buildQuotation,
   canTransition,
   hasPermission,
+  hematRules,
   type CargoSettings,
   type OrderStatus,
   type PricingSettings,
   type QuoteResult,
+  type ShippingMode,
   type quotationInputSchema,
 } from '@sora/shared';
 import type { z } from 'zod';
@@ -25,7 +27,7 @@ const QUOTABLE: OrderStatus[] = ['under_review', 'quotation_sent'];
  * Splits a quote into what the customer may see and what stays internal.
  * Customer lines show one price per product line (product + service fee), never the markup or rate.
  */
-export function customerView(q: QuoteResult) {
+export function customerView(q: QuoteResult, etaText?: string) {
   return {
     lines: q.lines.map((l) => ({
       itemId: l.itemId,
@@ -44,6 +46,9 @@ export function customerView(q: QuoteResult) {
           chargeableKg: q.cargo.chargeableKg,
           tariffPerKg: q.cargo.tariffPerKg,
           amountIdr: q.cargo.amountIdr,
+          mode: q.cargo.mode ?? 'langsung',
+          ...(q.cargo.mode === 'hemat' ? { quotedWeightKg: q.cargo.quotedWeightKg, repackFeeIdr: q.cargo.repackFeeIdr ?? 0 } : {}),
+          ...(etaText ? { etaText } : {}),
         }
       : null,
     serviceCharge: q.serviceCharge,
@@ -83,11 +88,11 @@ async function loadQuoteItems(orderRef: DocumentReference, tx?: Transaction) {
     }));
 }
 
-function quoteInput(items: Awaited<ReturnType<typeof loadQuoteItems>>, input: QuotationInput) {
+function quoteInput(items: Awaited<ReturnType<typeof loadQuoteItems>>, input: QuotationInput, mode: ShippingMode = 'langsung') {
   return {
     items,
     extras: input.extras,
-    cargo: input.cargo ? { estimatedWeightKg: input.cargo.estimatedWeightKg, dimensions: input.cargo.dimensions } : null,
+    cargo: input.cargo ? { estimatedWeightKg: input.cargo.estimatedWeightKg, dimensions: input.cargo.dimensions, mode } : null,
     serviceChargeIdr: input.serviceChargeIdr,
     serviceChargeLabel: input.serviceChargeLabel,
     adjustment: input.adjustment,
@@ -102,6 +107,30 @@ function build(input: Parameters<typeof buildQuotation>[0], p: PricingSettings, 
   }
 }
 
+/**
+ * The main quote is Langsung. When Hemat is switched on and the admin allows it for this order
+ * (and there is a cargo estimate), the Hemat version is built too so the customer can choose.
+ */
+function buildBoth(
+  items: Awaited<ReturnType<typeof loadQuoteItems>>,
+  input: QuotationInput,
+  p: PricingSettings,
+  c: CargoSettings,
+  policy: Parameters<typeof buildQuotation>[3],
+) {
+  const langsung = build(quoteInput(items, input, 'langsung'), p, c, policy);
+  const h = hematRules(c);
+  const offerHemat = h.hematEnabled && !!input.cargo && input.cargo.allowHemat !== false;
+  const hemat = offerHemat ? build(quoteInput(items, input, 'hemat'), p, c, policy) : null;
+  return { langsung, hemat, eta: { langsung: h.langsungEtaText, hemat: h.hematEtaText } };
+}
+
+function hematOptionView(hemat: QuoteResult | null, eta: string) {
+  if (!hemat?.cargo) return null;
+  const v = customerView(hemat, eta);
+  return { cargo: v.cargo!, totals: v.totals };
+}
+
 /** Dry run for the admin builder: same maths as createQuotation, nothing is saved. */
 export async function previewQuotation(actor: AuthUser, orderId: string, input: QuotationInput) {
   if (input.adjustment && !hasPermission(actor.role, 'quotations.adjust')) {
@@ -111,15 +140,19 @@ export async function previewQuotation(actor: AuthUser, orderId: string, input: 
   const orderSnap = await orderRef.get();
   if (!orderSnap.exists) throw notFound('Order tidak ditemukan');
   const [items, pricing, cargo, general] = await Promise.all([loadQuoteItems(orderRef), getPricing(), getCargo(), getGeneral()]);
-  const q = build(quoteInput(items, input), pricing.value, cargo.value, general.value.paymentPolicy);
+  const both = buildBoth(items, input, pricing.value, cargo.value, general.value.paymentPolicy);
+  const q = both.langsung;
   const canSeeCargoCost = hasPermission(actor.role, 'cargo.readInternal');
   return {
-    customer: customerView(q),
+    customer: { ...customerView(q, both.eta.langsung), hematOption: hematOptionView(both.hemat, both.eta.hemat) },
     internal: {
       rate: q.rate,
       lines: q.lines,
       productMarkupIdr: q.internal.productMarkupIdr,
       ...(canSeeCargoCost ? { cargoInternalCostIdr: q.internal.cargoInternalCostIdr, cargoMarginIdr: q.internal.cargoMarginIdr } : {}),
+      ...(canSeeCargoCost && both.hemat
+        ? { hematCargoInternalCostIdr: both.hemat.internal.cargoInternalCostIdr, hematCargoMarginIdr: both.hemat.internal.cargoMarginIdr }
+        : {}),
     },
     pricingVersion: pricing.version,
     cargoVersion: cargo.version,
@@ -149,7 +182,8 @@ export async function createQuotation(actor: AuthUser, orderId: string, input: Q
     const prevId = order.currentQuotationId as string | undefined;
     const prevSnap = prevId ? await tx.get(db().collection('quotations').doc(prevId)) : null;
 
-    const q = build(quoteInput(items, input), pricing.value, cargo.value, general.value.paymentPolicy);
+    const both = buildBoth(items, input, pricing.value, cargo.value, general.value.paymentPolicy);
+    const q = both.langsung;
     const version = ((order.quotationCount as number | undefined) ?? 0) + 1;
     const now = FieldValue.serverTimestamp();
     const expiresAt = Timestamp.fromMillis(Date.now() + pricing.value.quotationValidityHours * 3600_000);
@@ -160,7 +194,8 @@ export async function createQuotation(actor: AuthUser, orderId: string, input: Q
       customerId: order.customerId,
       version,
       status: 'sent',
-      ...customerView(q),
+      ...customerView(q, both.eta.langsung),
+      hematOption: hematOptionView(both.hemat, both.eta.hemat),
       paymentMethods: methods.map(({ active: _a, ...m }) => m),
       customerMessage: input.customerMessage,
       expiresAt,
@@ -178,6 +213,7 @@ export async function createQuotation(actor: AuthUser, orderId: string, input: Q
       internal: q.internal,
       adjustment: q.adjustment,
       cargo: q.cargo,
+      hematOption: both.hemat ? { cargo: both.hemat.cargo, totals: both.hemat.totals, internal: both.hemat.internal } : null,
       cargoEstimateSource: input.cargo?.source ?? null,
       aiEstimateId: input.cargo?.aiEstimateId ?? null,
       pricingVersion: pricing.version,
@@ -239,6 +275,7 @@ export async function decideQuotation(
   quotationId: string,
   decision: 'accept' | 'reject',
   reason = '',
+  shippingMode: ShippingMode = 'langsung',
 ) {
   const orderRef = db().collection('orders').doc(orderId);
   const qRef = db().collection('quotations').doc(quotationId);
@@ -274,9 +311,29 @@ export async function decideQuotation(
     }
     if (decision === 'accept') {
       if (!canTransition('quotation_sent', 'awaiting_payment')) throw conflict('Transisi tidak valid');
-      tx.update(qRef, { status: 'accepted', decidedAt: now });
-      tx.update(orderRef, { status: 'awaiting_payment', statusUpdatedAt: now, updatedAt: now });
-      event('awaiting_payment', 'Pelanggan menyetujui penawaran');
+      const hemat = shippingMode === 'hemat' ? (quote.hematOption as { cargo: unknown; totals: { totalIdr: number; dueNowIdr: number } } | null) : null;
+      if (shippingMode === 'hemat' && !hemat) throw conflict('Penawaran ini tidak menawarkan pengiriman Hemat');
+      if (hemat) {
+        // Swap the Hemat figures in, so payment, weighing and reports read one set of numbers.
+        const internalRef = db().collection('quotationInternals').doc(quotationId);
+        const internal = (await tx.get(internalRef)).data();
+        const hi = internal?.hematOption as { cargo: unknown; totals: unknown; internal: unknown } | null | undefined;
+        if (!hi) throw conflict('Rincian Hemat tidak ditemukan. Minta admin mengirim ulang penawaran.');
+        tx.update(qRef, { status: 'accepted', decidedAt: now, shippingMode: 'hemat', cargo: hemat.cargo, totals: hemat.totals });
+        tx.update(internalRef, { shippingMode: 'hemat', cargo: hi.cargo, totals: hi.totals, internal: hi.internal });
+        tx.update(orderRef, {
+          status: 'awaiting_payment',
+          shippingMode: 'hemat',
+          totalIdr: hemat.totals.totalIdr,
+          dueNowIdr: hemat.totals.dueNowIdr,
+          statusUpdatedAt: now,
+          updatedAt: now,
+        });
+      } else {
+        tx.update(qRef, { status: 'accepted', decidedAt: now, shippingMode: 'langsung' });
+        tx.update(orderRef, { status: 'awaiting_payment', shippingMode: 'langsung', statusUpdatedAt: now, updatedAt: now });
+      }
+      event('awaiting_payment', `Pelanggan menyetujui penawaran (pengiriman ${hemat ? 'Hemat' : 'Langsung'})`);
       return { ok: true, status: 'accepted' };
     }
     tx.update(qRef, { status: 'rejected', decidedAt: now, rejectReason: reason });
