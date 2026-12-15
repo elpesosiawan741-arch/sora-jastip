@@ -96,6 +96,38 @@ export function checkImportUrl(raw: string): { ok: true; url: string } | { ok: f
   return { ok: true, url: u.toString() };
 }
 
+export const productImagePathPattern = /^products\/[A-Za-z0-9]{6,128}\/[A-Za-z0-9._-]{1,128}$/;
+/** Option groups per product, like Amazon's "Warna" and "Ukuran". */
+export const MAX_PRODUCT_OPTIONS = 3;
+export const MAX_VARIANTS = 30;
+export const MAX_VARIANT_PHOTOS = 8;
+
+/** Display name of a variant: its option values ("Hitam / M"), else its own label. */
+export function variantDisplayLabel(v: { label: string; options?: string[] | null }): string {
+  return v.options && v.options.length ? v.options.join(' / ') : v.label;
+}
+
+/**
+ * Problems with a product's option setup: every variant needs one value per option name, and no two variants
+ * may have the same combination. Returns an empty list when fine (or when the product has no options).
+ */
+export function variantOptionProblems(optionNames: string[], variants: Pick<ProductVariant, 'label' | 'options'>[]): string[] {
+  if (optionNames.length === 0) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const v of variants) {
+    const opts = v.options ?? [];
+    if (opts.length !== optionNames.length || opts.some((o) => !o.trim())) {
+      out.push(`varian "${variantDisplayLabel(v)}" belum punya isian untuk semua pilihan (${optionNames.join(', ')})`);
+      continue;
+    }
+    const k = opts.map((o) => o.trim().toLowerCase()).join('\u0000');
+    if (seen.has(k)) out.push(`kombinasi "${opts.join(' / ')}" dipakai lebih dari satu varian`);
+    seen.add(k);
+  }
+  return out;
+}
+
 export const productVariantSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/),
   label: text(80).pipe(z.string().min(1, 'Nama varian wajib diisi')),
@@ -108,10 +140,12 @@ export const productVariantSchema = z.object({
   heightCm: z.coerce.number().min(0).max(300).nullable().default(null),
   /** null = not limited (new goods bought on demand); a number for one-off items such as second-hand. */
   stock: z.coerce.number().int().min(0).max(9999).nullable().default(null),
+  /** One value per product option, in the order of the product's optionNames (e.g. ["Hitam", "M"]). Empty = simple variant. */
+  options: z.array(text(60).pipe(z.string().min(1, 'Pilihan varian wajib diisi'))).max(MAX_PRODUCT_OPTIONS).default([]),
+  /** Photos of this variant (shown when it is picked), in the product's Storage folder. Empty = the product's photos. */
+  imagePaths: z.array(z.string().regex(productImagePathPattern)).max(MAX_VARIANT_PHOTOS).default([]),
 });
 export type ProductVariant = z.output<typeof productVariantSchema>;
-
-export const productImagePathPattern = /^products\/[A-Za-z0-9]{6,128}\/[A-Za-z0-9._-]{1,128}$/;
 
 export const productUpdateSchema = z
   .object({
@@ -125,10 +159,12 @@ export const productUpdateSchema = z
     sourceType: z.enum(['online', 'offline']),
     domesticShippingJpy: z.coerce.number().int().min(0).max(100_000),
     imagePaths: z.array(z.string().regex(productImagePathPattern)).max(10),
+    /** Option group names, e.g. ["Warna", "Ukuran"]; empty for products with simple variants. */
+    optionNames: z.array(text(30).pipe(z.string().min(1, 'Nama pilihan wajib diisi'))).max(MAX_PRODUCT_OPTIONS),
     variants: z
       .array(productVariantSchema)
       .min(1, 'Minimal satu varian')
-      .max(30)
+      .max(MAX_VARIANTS)
       .refine((vs) => new Set(vs.map((v) => v.id)).size === vs.length, 'ID varian tidak boleh sama'),
     adminNotes: optionalText(2000),
     featured: z.boolean(),
@@ -163,6 +199,30 @@ export const productCaptureSchema = productImportSchema.extend({
     .max(20)
     .default([]),
   pageText: z.string().max(12_000).default(''),
+  /** Variants read by the bookmark (Amazon: each colour/size page opened in the admin's browser). */
+  variants: z
+    .object({
+      optionNames: z.array(z.string().max(60)).max(MAX_PRODUCT_OPTIONS).default([]),
+      /** How many variants the page has (the bookmark reads at most 30). */
+      total: z.coerce.number().int().min(0).max(10_000).optional(),
+      items: z
+        .array(
+          z.object({
+            key: z.string().max(40),
+            options: z.array(z.string().max(120)).max(MAX_PRODUCT_OPTIONS).default([]),
+            priceJpy: z.coerce.number().int().min(0).max(10_000_000).nullable().default(null),
+            imageUrls: z
+              .array(z.string().max(2000).regex(/^https:\/\//, 'Foto harus https'))
+              .max(12)
+              .default([]),
+            available: z.boolean().nullable().default(null),
+          }),
+        )
+        .max(60)
+        .default([]),
+    })
+    .nullable()
+    .default(null),
 });
 export type ProductCapture = z.output<typeof productCaptureSchema>;
 
@@ -294,6 +354,8 @@ export interface StoreProductCard {
   storeName: string;
   imagePath: string | null;
   fromPriceIdr: number;
+  /** Number of variants, so the card can say "5 pilihan". */
+  variantCount: number;
   soldOut: boolean;
   featured: boolean;
 }
@@ -301,6 +363,10 @@ export interface StoreProductCard {
 export interface StoreVariantView {
   id: string;
   label: string;
+  /** One value per product option (same order as StoreProductDetail.optionNames); empty for simple variants. */
+  options: string[];
+  /** This variant's own photos; empty = use the product photos. */
+  imagePaths: string[];
   priceIdr: number;
   weightKg: number;
   /** Weight cargo is charged on per unit: the larger of actual and volumetric. */
@@ -310,9 +376,11 @@ export interface StoreVariantView {
   stockLeft: number | null;
 }
 
-export interface StoreProductDetail extends Omit<StoreProductCard, 'imagePath' | 'fromPriceIdr'> {
+export interface StoreProductDetail extends Omit<StoreProductCard, 'imagePath' | 'fromPriceIdr' | 'variantCount'> {
   description: string;
   imagePaths: string[];
+  /** Option group names ("Warna", "Ukuran"); empty when variants are a simple list. */
+  optionNames: string[];
   variants: StoreVariantView[];
   cargoTariffPerKg: number;
   minChargeableKg: number;

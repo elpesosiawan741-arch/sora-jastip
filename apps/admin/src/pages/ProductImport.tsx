@@ -3,6 +3,17 @@ import { Link, useNavigate } from 'react-router';
 import { Alert, Card, PageLoader, api, errorMessage } from '@sora/client';
 import { clearCapture, readCapture } from '../lib/captureBookmark';
 
+/**
+ * One import per captured page, even when this page mounts twice (login check finishing, route remount):
+ * a second mount reuses the request already running instead of creating a duplicate draft.
+ */
+let running: { key: string; request: Promise<{ id: string }> } | null = null;
+function importOnce(capture: Record<string, unknown>) {
+  const key = JSON.stringify(capture);
+  if (running?.key !== key) running = { key, request: api<{ id: string }>('/admin/products/import-page', { body: capture }) };
+  return running.request;
+}
+
 /** Landing page of the "Kirim ke Sora" bookmark: turns the captured page into a draft product. */
 export function ProductImportPage() {
   const navigate = useNavigate();
@@ -13,7 +24,7 @@ export function ProductImportPage() {
   useEffect(() => {
     if (!capture || started.current) return;
     started.current = true;
-    api<{ id: string }>('/admin/products/import-page', { body: capture })
+    importOnce(capture)
       .then((p) => {
         clearCapture();
         navigate(`/products/${p.id}`, { replace: true });

@@ -7,6 +7,24 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { importHostAllowed } from '@sora/shared';
 
+/** One colour/size of a product as the store lists it. */
+export interface FetchedVariant {
+  /** Store's id for it (Amazon ASIN, SKU), used as our variant id when it fits. */
+  key: string;
+  /** One value per option name, e.g. ["ブラック", "M"]. */
+  options: string[];
+  priceJpy: number | null;
+  imageUrls: string[];
+  available: boolean | null;
+}
+
+export interface FetchedVariants {
+  optionNames: string[];
+  /** Variants on the page when only some were read. */
+  total?: number;
+  items: FetchedVariant[];
+}
+
 export interface FetchedProduct {
   /** Name as the store writes it (often Japanese). */
   name: string;
@@ -19,6 +37,8 @@ export interface FetchedProduct {
   shippingIncluded: boolean | null;
   /** 'rakuten_api' | 'page' */
   via: string;
+  /** Colours/sizes found on the page (schema.org ProductGroup, or read by the bookmark), else null. */
+  variants?: FetchedVariants | null;
   /** What the page looked like when read (to tell a blocked/empty page from a parsing gap). */
   pageInfo?: { bytes: number; title: string };
 }
@@ -152,7 +172,8 @@ export function findJsonLdProduct(html: string): Record<string, any> | null {
       return null;
     }
     const type = node['@type'];
-    if (type === 'Product' || (Array.isArray(type) && type.includes('Product'))) return node;
+    const types: unknown[] = Array.isArray(type) ? type : [type];
+    if (types.includes('Product') || types.includes('ProductGroup')) return node;
     return visit(node['@graph']) ?? null;
   };
   for (const s of scripts) {
@@ -173,6 +194,54 @@ function imageList(v: unknown): string[] {
   if (Array.isArray(v)) return v.flatMap(imageList);
   if (typeof v === 'object' && v && 'url' in v) return imageList((v as { url: unknown }).url);
   return [];
+}
+
+const VARIES_BY_LABELS: Record<string, string> = { color: 'Warna', size: 'Ukuran', material: 'Bahan', pattern: 'Motif', suggestedage: 'Usia', suggestedgender: 'Gender' };
+
+function ldText(v: unknown): string {
+  if (v == null) return '';
+  if (typeof v === 'string' || typeof v === 'number') return String(v).trim();
+  if (Array.isArray(v)) return ldText(v[0]);
+  if (typeof v === 'object' && 'name' in v) return ldText((v as { name: unknown }).name);
+  return '';
+}
+
+function ldOffer(node: Record<string, any> | null | undefined): Record<string, any> | null {
+  if (!node) return null;
+  return (Array.isArray(node.offers) ? node.offers[0] : node.offers) ?? null;
+}
+
+/** schema.org ProductGroup → variants (each hasVariant Product with its own photo, price and stock). */
+export function jsonLdVariants(ld: Record<string, any> | null, pageUrl: string): FetchedVariants | null {
+  const list = ld && Array.isArray(ld.hasVariant) ? (ld.hasVariant as Record<string, any>[]).filter((v) => v && typeof v === 'object') : [];
+  if (list.length < 2) return null;
+  const keys = (Array.isArray(ld!.variesBy) ? ld!.variesBy : ld!.variesBy ? [ld!.variesBy] : [])
+    .map((k: unknown) => String(k).replace(/^https?:\/\/schema\.org\//i, '').trim())
+    .filter((k: string) => k && list.every((v) => ldText(v[k])));
+  const items: FetchedVariant[] = [];
+  list.forEach((v, i) => {
+    const options = keys.length ? keys.map((k: string) => ldText(v[k])) : [ldText(v.name) || `Varian ${i + 1}`];
+    const offer = ldOffer(v);
+    const currency = String(offer?.priceCurrency ?? '').toUpperCase();
+    const availability = String(offer?.availability ?? '');
+    items.push({
+      key: ldText(v.sku) || ldText(v.productID) || `v${i + 1}`,
+      options: options.map((o: string) => o.slice(0, 120)),
+      priceJpy: !currency || currency === 'JPY' ? toPrice(offer?.price ?? offer?.lowPrice) : null,
+      imageUrls: imageList(v.image)
+        .map((src) => {
+          try {
+            return new URL(src, pageUrl).toString();
+          } catch {
+            return '';
+          }
+        })
+        .filter((u) => u.startsWith('https://'))
+        .slice(0, 8),
+      available: availability ? /InStock|PreOrder|LimitedAvailability/i.test(availability) : null,
+    });
+  });
+  return { optionNames: keys.length ? keys.map((k: string) => VARIES_BY_LABELS[k.toLowerCase()] ?? k) : ['Varian'], items };
 }
 
 /** Rakuten titles end with the seller: "【楽天市場】…：Joshin web 家電とPCの大型専門店". og:site_name is just 楽天市場. */
@@ -196,7 +265,9 @@ function cleanRakutenName(name: string, shop: string | null): string {
 /** Extracts product facts from HTML: JSON-LD Product first, then Open Graph / meta tags. */
 export function parseProductHtml(html: string, pageUrl: string): Omit<FetchedProduct, 'via'> {
   const ld = findJsonLdProduct(html);
-  const offers = ld ? (Array.isArray(ld.offers) ? ld.offers[0] : ld.offers) : null;
+  const variants = jsonLdVariants(ld, pageUrl);
+  const firstVariant = Array.isArray(ld?.hasVariant) ? ld!.hasVariant[0] : null;
+  const offers = ldOffer(ld) ?? ldOffer(firstVariant);
   const offerPrice = offers ? toPrice(offers.price ?? offers.lowPrice) : null;
   const currency = (offers?.priceCurrency as string | undefined)?.toUpperCase();
   const title = unescapeHtml(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.trim() ?? '');
@@ -204,7 +275,7 @@ export function parseProductHtml(html: string, pageUrl: string): Omit<FetchedPro
   const metaPrice = toPrice(metaValues(html, 'product:price:amount')[0] ?? metaValues(html, 'og:price:amount')[0]);
   const priceJpy =
     offerPrice != null && (!currency || currency === 'JPY') ? offerPrice : metaPrice != null && (!metaPriceCurrency || metaPriceCurrency === 'JPY') ? metaPrice : null;
-  const images = [...imageList(ld?.image), ...metaValues(html, 'og:image'), ...metaValues(html, 'twitter:image')]
+  const images = [...imageList(ld?.image ?? firstVariant?.image), ...metaValues(html, 'og:image'), ...metaValues(html, 'twitter:image')]
     .map((src) => {
       try {
         return new URL(src, pageUrl).toString();
@@ -226,6 +297,7 @@ export function parseProductHtml(html: string, pageUrl: string): Omit<FetchedPro
     storeName: String(rakutenShopName(title, pageUrl) ?? ld?.brand?.name ?? ld?.seller?.name ?? metaValues(html, 'og:site_name')[0] ?? '').slice(0, 100),
     available: availability ? /InStock|PreOrder|LimitedAvailability/i.test(availability) : null,
     shippingIncluded: null,
+    variants,
   };
 }
 

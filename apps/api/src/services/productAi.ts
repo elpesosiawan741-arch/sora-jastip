@@ -22,6 +22,18 @@ export const productAiSchema = z.object({
   prohibitedNote: z.string(),
   confidence: z.enum(['low', 'medium', 'high']),
   notes: z.string(),
+  /** Option group names in Indonesian, same order as the input (empty when the product has no options). */
+  optionNamesId: z.array(z.string()),
+  /** One entry per input variant (same keys), empty when the product has no variants. */
+  variants: z.array(
+    z.object({
+      key: z.string(),
+      /** Option values in Indonesian (colour names translated, sizes kept), same order as optionNamesId. */
+      optionsId: z.array(z.string()),
+      unitWeightKg: z.number(),
+      packageSizeCm: z.object({ lengthCm: z.number(), widthCm: z.number(), heightCm: z.number() }).nullable(),
+    }),
+  ),
 });
 export type ProductAiResult = z.infer<typeof productAiSchema>;
 
@@ -31,6 +43,8 @@ export interface ProductAiInput {
   originalName: string;
   originalDescription: string;
   knownPriceJpy: number | null;
+  /** Colours/sizes of the product, when it has more than one. */
+  options?: { names: string[]; variants: { key: string; values: string[] }[] } | null;
   images: { data: Buffer; contentType: string }[];
 }
 
@@ -49,6 +63,11 @@ From the store text and/or photos, write:
   lithium batteries, knives, medicines, supplements needing BPOM, food with meat, plants/seeds). "none", "check" or "likely".
 - prohibitedNote: one short Indonesian sentence explaining the risk, empty when none.
 - confidence and notes (one short Indonesian sentence on what the admin should double-check).
+- optionNamesId and variants: only when "options" is given (else empty arrays). optionNamesId = the option names in Indonesian
+  (カラー → Warna, サイズ → Ukuran), same order. variants = one entry per given variant, same key: optionsId = its values for
+  Indonesian shoppers (translate colour words, e.g. ブラック → Hitam; keep sizes, model codes and numbers as they are), and
+  unitWeightKg + packageSizeCm for THAT variant. Variants that differ only in colour weigh the same; bigger sizes, volumes or
+  pack counts weigh more. unitWeightKg/packageSizeCm at the top level describe the first variant.
 You cannot open links; use only the text and photos given.`;
 
 let client: Anthropic | null = null;
@@ -66,6 +85,7 @@ export const claudeProductAi: ProductAi = async (input) => {
       name: input.originalName,
       description: input.originalDescription.slice(0, 3000),
       priceJpy: input.knownPriceJpy,
+      options: input.options ?? null,
       categories: SHOP_CATEGORIES,
     },
     null,
@@ -82,7 +102,7 @@ export const claudeProductAi: ProductAi = async (input) => {
   ];
   const response = await client.messages.parse({
     model,
-    max_tokens: 3000,
+    max_tokens: input.options ? 8000 : 3000,
     system: SYSTEM,
     output_config: { effort: 'low', format: zodOutputFormat(productAiSchema) },
     messages: [{ role: 'user', content }],

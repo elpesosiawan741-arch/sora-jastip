@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Alert, Button, Spinner, api, cx, errorMessage, publicStorageUrl } from '@sora/client';
-import { formatIdr, SHOP_CATEGORY_LABELS, type StoreProductDetail } from '@sora/shared';
+import { formatIdr, SHOP_CATEGORY_LABELS, type StoreProductDetail, type StoreVariantView } from '@sora/shared';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { WhatsAppFloat } from '../components/WhatsAppFloat';
@@ -16,6 +16,8 @@ export function StoreProductPage() {
   const [variantId, setVariantId] = useState('');
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
+  /** Photo shown while hovering a colour swatch (like Amazon). */
+  const [hoverPhoto, setHoverPhoto] = useState<string | null>(null);
 
   useEffect(() => {
     setP(null);
@@ -33,6 +35,26 @@ export function StoreProductPage() {
 
   const variant = p?.variants.find((v) => v.id === variantId) ?? p?.variants[0];
   const maxQty = Math.min(MAX_QTY, variant?.stockLeft ?? MAX_QTY);
+  // the chosen variant's own photos, else the product's
+  const photos = variant && variant.imagePaths.length ? variant.imagePaths : (p?.imagePaths ?? []);
+  const shownPhoto = hoverPhoto ?? photos[photo] ?? photos[0];
+
+  function choose(v: StoreVariantView) {
+    setVariantId(v.id);
+    setPhoto(0);
+    setQty(1);
+    setAdded(false);
+  }
+
+  /** Picking one option keeps the others when that combination exists (even sold out, so the shopper sees it is "habis"); else jumps to one in stock. */
+  function pick(axis: number, value: string) {
+    if (!p || !variant) return;
+    const want = variant.options.map((o, k) => (k === axis ? value : o));
+    const exact = p.variants.find((v) => v.options.every((o, k) => o === want[k]));
+    const withValue = p.variants.filter((v) => v.options[axis] === value);
+    const next = exact ?? withValue.find((v) => v.available) ?? withValue[0];
+    if (next) choose(next);
+  }
 
   function addToCart(goToCart: boolean) {
     if (!p || !variant) return;
@@ -43,7 +65,7 @@ export function StoreProductPage() {
       slug: p.slug,
       name: p.name,
       variantLabel: p.variants.length > 1 ? variant.label : '',
-      imagePath: p.imagePaths[0] ?? null,
+      imagePath: variant.imagePaths[0] ?? p.imagePaths[0] ?? null,
       priceIdr: variant.priceIdr,
     });
     if (goToCart) navigate('/keranjang');
@@ -71,11 +93,11 @@ export function StoreProductPage() {
           <div className="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-12">
             <div>
               <div className="aspect-square overflow-hidden rounded-2xl bg-ink-50 ring-1 ring-ink-100">
-                {p.imagePaths[photo] && <img src={publicStorageUrl(p.imagePaths[photo]!)} alt={p.name} className="h-full w-full object-contain" />}
+                {shownPhoto && <img src={publicStorageUrl(shownPhoto)} alt={p.variants.length > 1 ? `${p.name} (${variant.label})` : p.name} className="h-full w-full object-contain" />}
               </div>
-              {p.imagePaths.length > 1 && (
+              {photos.length > 1 && (
                 <div className="mt-3 flex gap-2 overflow-x-auto">
-                  {p.imagePaths.map((path, i) => (
+                  {photos.map((path, i) => (
                     <button
                       key={path}
                       type="button"
@@ -99,7 +121,11 @@ export function StoreProductPage() {
               <p className="mt-4 text-3xl font-extrabold text-brand-800">{formatIdr(variant.priceIdr)}</p>
               <p className="mt-1 text-sm text-ink-600">Sudah termasuk harga barang, jasa titip, dan ongkir kargo ke Indonesia.</p>
 
-              {p.variants.length > 1 && (
+              {p.optionNames.length > 0 && p.variants.length > 1 && (
+                <OptionPicker p={p} variant={variant} onPick={pick} onHover={setHoverPhoto} />
+              )}
+
+              {p.optionNames.length === 0 && p.variants.length > 1 && (
                 <fieldset className="mt-6">
                   <legend className="text-sm font-semibold text-ink-900">Pilih varian</legend>
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -108,11 +134,7 @@ export function StoreProductPage() {
                         key={v.id}
                         type="button"
                         disabled={!v.available}
-                        onClick={() => {
-                          setVariantId(v.id);
-                          setQty(1);
-                          setAdded(false);
-                        }}
+                        onClick={() => choose(v)}
                         className={cx(
                           'rounded-xl px-3.5 py-2 text-sm ring-1 disabled:cursor-not-allowed disabled:opacity-40',
                           v.id === variant.id ? 'bg-brand-50 font-semibold text-brand-800 ring-2 ring-brand-600' : 'text-ink-800 ring-ink-200 hover:bg-ink-50',
@@ -162,7 +184,9 @@ export function StoreProductPage() {
                 </>
               ) : (
                 <Alert tone="warning" className="mt-6">
-                  Stok sedang habis. Hubungi kami lewat WhatsApp jika ingin dicarikan.
+                  {p.variants.length > 1 && p.variants.some((v) => v.available)
+                    ? 'Pilihan ini sedang habis. Pilih warna atau ukuran lain, atau hubungi kami lewat WhatsApp jika ingin dicarikan.'
+                    : 'Stok sedang habis. Hubungi kami lewat WhatsApp jika ingin dicarikan.'}
                 </Alert>
               )}
 
@@ -193,6 +217,75 @@ export function StoreProductPage() {
       </main>
       <SiteFooter />
       <WhatsAppFloat message={p ? `Halo Sora Jastip, saya mau tanya produk ${p.name}.` : undefined} />
+    </div>
+  );
+}
+
+/**
+ * Amazon-style option groups ("Warna: Hitam", then swatches; "Ukuran", then buttons). A value that has no variant
+ * with the other current choices is dimmed but still clickable (it switches the other choices); sold-out is struck through.
+ */
+function OptionPicker({
+  p,
+  variant,
+  onPick,
+  onHover,
+}: {
+  p: StoreProductDetail;
+  variant: StoreVariantView;
+  onPick: (axis: number, value: string) => void;
+  onHover: (path: string | null) => void;
+}) {
+  return (
+    <div className="mt-6 space-y-5">
+      {p.optionNames.map((name, axis) => {
+        const values = [...new Set(p.variants.map((v) => v.options[axis]).filter((x): x is string => !!x))];
+        const thumbs = values.map((x) => p.variants.find((v) => v.options[axis] === x && v.imagePaths.length)?.imagePaths[0] ?? null);
+        // photo swatches only when every value has its own, different photo (colours); sizes stay text
+        const swatches = thumbs.every(Boolean) && new Set(thumbs).size === values.length;
+        return (
+          <fieldset key={axis}>
+            <legend className="text-sm text-ink-700">
+              {name}: <span className="font-semibold text-ink-900">{variant.options[axis]}</span>
+            </legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {values.map((x, i) => {
+                const combo = p.variants.find((v) => v.options.every((o, k) => (k === axis ? o === x : o === variant.options[k])));
+                const anyAvailable = p.variants.some((v) => v.options[axis] === x && v.available);
+                const selected = variant.options[axis] === x;
+                const soldOut = combo ? !combo.available : !anyAvailable;
+                return (
+                  <button
+                    key={x}
+                    type="button"
+                    onClick={() => onPick(axis, x)}
+                    onMouseEnter={() => swatches && onHover(thumbs[i]!)}
+                    onMouseLeave={() => onHover(null)}
+                    aria-pressed={selected}
+                    title={soldOut ? `${x} (habis)` : x}
+                    className={cx(
+                      'relative rounded-xl text-sm ring-1 transition',
+                      swatches ? 'h-16 w-16 overflow-hidden p-0.5' : 'px-3.5 py-2',
+                      selected ? 'bg-brand-50 font-semibold text-brand-800 ring-2 ring-brand-600' : 'text-ink-800 ring-ink-200 hover:bg-ink-50',
+                      !combo && !selected && 'opacity-50',
+                      soldOut && !swatches && 'text-ink-400 line-through',
+                    )}
+                  >
+                    {swatches ? (
+                      <>
+                        <img src={publicStorageUrl(thumbs[i]!)} alt={x} className={cx('h-full w-full rounded-lg object-cover', soldOut && 'opacity-40')} loading="lazy" />
+                        {soldOut && <span className="absolute inset-x-0 bottom-0.5 text-center text-[10px] font-semibold text-ink-700">habis</span>}
+                      </>
+                    ) : (
+                      x
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        );
+      })}
     </div>
   );
 }

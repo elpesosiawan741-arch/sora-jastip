@@ -7,6 +7,9 @@ import {
   formatDateTime,
   formatIdr,
   hasPermission,
+  MAX_PRODUCT_OPTIONS,
+  MAX_VARIANT_PHOTOS,
+  MAX_VARIANTS,
   PRODUCT_LISTING_STATUS_LABELS,
   SHOP_CATEGORIES,
   SHOP_CATEGORY_LABELS,
@@ -28,6 +31,7 @@ interface Form {
   sourceType: 'online' | 'offline';
   domesticShippingJpy: number;
   imagePaths: string[];
+  optionNames: string[];
   variants: Variant[];
   adminNotes: string;
   featured: boolean;
@@ -44,7 +48,8 @@ function toForm(p: AdminProduct): Form {
     sourceType: p.sourceType,
     domesticShippingJpy: p.domesticShippingJpy,
     imagePaths: [...p.imagePaths],
-    variants: p.variants.map((v) => ({ ...v })),
+    optionNames: [...(p.optionNames ?? [])],
+    variants: p.variants.map((v) => ({ ...v, options: [...(v.options ?? [])], imagePaths: [...(v.imagePaths ?? [])] })),
     adminNotes: p.adminNotes,
     featured: p.featured,
   };
@@ -73,6 +78,8 @@ export function ProductEditPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ priceIdr: number | null; billableKg: number }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  const variantFileRef = useRef<HTMLInputElement>(null);
+  const [variantUploadTarget, setVariantUploadTarget] = useState(0);
 
   const product = res.data;
   useEffect(() => {
@@ -143,9 +150,12 @@ export function ProductEditPage() {
             ...form,
             sourceUrl: form.sourceUrl.trim() || null,
             domesticShippingJpy: Number.isFinite(form.domesticShippingJpy) ? form.domesticShippingJpy : 0,
+            optionNames: form.optionNames.map((n) => n.trim()),
             variants: form.variants.map((v) => ({
               id: v.id,
-              label: v.label,
+              label: form.optionNames.length ? v.options.map((o) => o.trim()).join(' / ').slice(0, 80) || v.label : v.label,
+              options: form.optionNames.length ? form.optionNames.map((_, k) => (v.options[k] ?? '').trim()) : [],
+              imagePaths: v.imagePaths,
               priceJpy: Number.isFinite(v.priceJpy) ? v.priceJpy : 0,
               weightKg: Number.isFinite(v.weightKg) ? v.weightKg : 0,
               lengthCm: cm(v.lengthCm),
@@ -161,28 +171,44 @@ export function ProductEditPage() {
   const setStatus = (status: ProductListingStatus) =>
     run(status, () => api<AdminProduct>(`/admin/products/${id}/status`, { body: { status } }), `Status: ${PRODUCT_LISTING_STATUS_LABELS[status]}.`);
 
-  async function upload(files: FileList | null) {
+  /** Uploads to the product's folder; target = 'product' or a variant index (that variant's own photos). */
+  async function upload(files: FileList | null, target: 'product' | number = 'product') {
     if (!files?.length) return;
-    setBusy('upload');
+    setBusy(target === 'product' ? 'upload' : `upload-${target}`);
     setError(null);
     try {
       const added: string[] = [];
-      for (const file of Array.from(files).slice(0, 10 - form!.imagePaths.length)) {
+      const room = target === 'product' ? 10 - form!.imagePaths.length : MAX_VARIANT_PHOTOS - (form!.variants[target]?.imagePaths.length ?? 0);
+      for (const file of Array.from(files).slice(0, Math.max(0, room))) {
         if (!file.type.startsWith('image/')) continue;
         const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5);
         const path = `products/${id}/${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}.${ext}`;
         await uploadBytes(ref(fb().storage, path), file, { contentType: file.type });
         added.push(path);
       }
-      set('imagePaths', [...form!.imagePaths, ...added]);
+      if (target === 'product') set('imagePaths', [...form!.imagePaths, ...added]);
+      else setVariant(target, { imagePaths: [...form!.variants[target]!.imagePaths, ...added] });
       setNotice('Foto diunggah. Klik Simpan agar tersimpan di produk.');
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setBusy(null);
       if (fileRef.current) fileRef.current.value = '';
+      if (variantFileRef.current) variantFileRef.current.value = '';
     }
   }
+
+  const hasOptions = form.optionNames.length > 0;
+  const setOptionNames = (names: string[]) => {
+    // keep each variant's values aligned with the option names; a new option starts with the old label as its value
+    const variants = form.variants.map((v) => ({
+      ...v,
+      options: names.map((_, k) => v.options[k] ?? (form.optionNames.length === 0 && k === 0 && v.label !== 'Standar' ? v.label : '')),
+    }));
+    setForm({ ...form, optionNames: names, variants });
+    setDirty(true);
+  };
+  const isAsin = (vid: string) => /^[A-Z0-9]{10}$/.test(vid) && !!product.sourceUrl && /amazon\.co\.jp/.test(product.sourceUrl);
 
   const risk = product.ai?.prohibitedRisk;
 
@@ -315,14 +341,83 @@ export function ProductEditPage() {
                 barang bekas atau satu-satunya.
               </p>
             </div>
+            <div className="rounded-xl bg-ink-50 p-3">
+              {hasOptions ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-ink-600">Pilihan untuk pelanggan (seperti Amazon: Warna, Ukuran). Pelanggan memilih per pilihan; foto, harga dan stok ikut varian yang cocok.</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {form.optionNames.map((n, k) => (
+                      <span key={k} className="flex items-center gap-1">
+                        <Input
+                          value={n}
+                          onChange={(e) => setOptionNames(form.optionNames.map((x, j) => (j === k ? e.target.value : x)))}
+                          disabled={!canWrite}
+                          maxLength={30}
+                          placeholder="Warna"
+                          aria-label={`Nama pilihan ${k + 1}`}
+                          className="w-32"
+                        />
+                        {canWrite && (
+                          <button
+                            type="button"
+                            className="rounded-lg px-1.5 py-1 text-ink-500 hover:bg-ink-100"
+                            aria-label="Hapus pilihan"
+                            onClick={() => {
+                              setForm({
+                                ...form,
+                                optionNames: form.optionNames.filter((_, j) => j !== k),
+                                variants: form.variants.map((v) => ({ ...v, options: v.options.filter((_, j) => j !== k) })),
+                              });
+                              setDirty(true);
+                            }}
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                    {canWrite && form.optionNames.length < MAX_PRODUCT_OPTIONS && (
+                      <Button variant="ghost" size="sm" onClick={() => setOptionNames([...form.optionNames, ''])}>
+                        + Pilihan
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-ink-600">Varian berupa daftar biasa. Untuk produk dengan warna dan ukuran, pakai pilihan bertingkat.</p>
+                  {canWrite && (
+                    <Button variant="secondary" size="sm" onClick={() => setOptionNames(['Warna'])}>
+                      Pakai pilihan (Warna, Ukuran…)
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+            <input ref={variantFileRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={(e) => upload(e.target.files, variantUploadTarget)} />
             <div className="space-y-3">
               {form.variants.map((v, i) => (
                 <div key={v.id} className="rounded-xl border border-ink-100 p-3">
                   <div className="flex flex-wrap items-end gap-3">
-                    <label className="min-w-40 flex-1 text-xs font-medium text-ink-600">
-                      Varian
-                      <Input value={v.label} onChange={(e) => setVariant(i, { label: e.target.value })} disabled={!canWrite} className="mt-1" />
-                    </label>
+                    {hasOptions ? (
+                      form.optionNames.map((name, k) => (
+                        <label key={k} className="min-w-28 flex-1 text-xs font-medium text-ink-600">
+                          {name || `Pilihan ${k + 1}`}
+                          <Input
+                            value={v.options[k] ?? ''}
+                            onChange={(e) => setVariant(i, { options: form.optionNames.map((_, j) => (j === k ? e.target.value : (v.options[j] ?? ''))) })}
+                            disabled={!canWrite}
+                            maxLength={60}
+                            className="mt-1"
+                          />
+                        </label>
+                      ))
+                    ) : (
+                      <label className="min-w-40 flex-1 text-xs font-medium text-ink-600">
+                        Varian
+                        <Input value={v.label} onChange={(e) => setVariant(i, { label: e.target.value })} disabled={!canWrite} className="mt-1" />
+                      </label>
+                    )}
                     <label className="w-28 text-xs font-medium text-ink-600">
                       Harga JPY
                       <Input type="number" min={0} value={Number.isFinite(v.priceJpy) ? v.priceJpy || '' : ''} onChange={(e) => setVariant(i, { priceJpy: num(e.target.value) })} disabled={!canWrite} className="mt-1" />
@@ -369,6 +464,50 @@ export function ProductEditPage() {
                       </button>
                     )}
                   </div>
+                  {(form.variants.length > 1 || v.imagePaths.length > 0) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-medium text-ink-600">Foto varian</span>
+                      {v.imagePaths.map((path, j) => (
+                        <div key={path} className="group relative">
+                          <img src={publicStorageUrl(path)} alt="" className={cx('h-14 w-14 rounded-lg object-cover ring-1', j === 0 ? 'ring-2 ring-brand-600' : 'ring-ink-100')} />
+                          {canWrite && (
+                            <div className="absolute inset-0 hidden items-end justify-between gap-0.5 p-0.5 group-hover:flex">
+                              {j > 0 ? (
+                                <button type="button" title="Jadikan utama" className="rounded bg-white/90 px-1 text-[10px] shadow" onClick={() => setVariant(i, { imagePaths: [path, ...v.imagePaths.filter((x) => x !== path)] })}>
+                                  ★
+                                </button>
+                              ) : (
+                                <span />
+                              )}
+                              <button type="button" title="Hapus dari varian" className="rounded bg-white/90 px-1 text-[10px] text-red-700 shadow" onClick={() => setVariant(i, { imagePaths: v.imagePaths.filter((x) => x !== path) })}>
+                                ✕
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                      {v.imagePaths.length === 0 && <span className="text-xs text-ink-400">memakai foto produk</span>}
+                      {canWrite && v.imagePaths.length < MAX_VARIANT_PHOTOS && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          loading={busy === `upload-${i}`}
+                          disabled={!!busy}
+                          onClick={() => {
+                            setVariantUploadTarget(i);
+                            variantFileRef.current?.click();
+                          }}
+                        >
+                          + Foto
+                        </Button>
+                      )}
+                      {isAsin(v.id) && (
+                        <a href={`https://www.amazon.co.jp/dp/${v.id}?th=1&psc=1`} target="_blank" rel="noopener noreferrer nofollow" className="ml-auto text-xs text-brand-700 hover:underline">
+                          Varian ini di Amazon ↗
+                        </a>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-ink-100 pt-2 text-sm">
                     <span className="text-ink-600">Harga di toko:</span>
                     <span className="text-base font-semibold">{preview[i]?.priceIdr != null ? formatIdr(preview[i]!.priceIdr!) : <span className="font-normal text-ink-400">-</span>}</span>
@@ -379,7 +518,7 @@ export function ProductEditPage() {
                 </div>
               ))}
             </div>
-            {canWrite && form.variants.length < 30 && (
+            {canWrite && form.variants.length < MAX_VARIANTS && (
               <Button
                 variant="secondary"
                 size="sm"
@@ -391,6 +530,8 @@ export function ProductEditPage() {
                       widthCm: form.variants[0]?.widthCm ?? null,
                       heightCm: form.variants[0]?.heightCm ?? null,
                       stock: null,
+                      options: form.optionNames.map(() => ''),
+                      imagePaths: [],
                       priceIdr: null,
                     },
                   ])

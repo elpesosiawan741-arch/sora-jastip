@@ -35,9 +35,14 @@ export interface AdminProduct {
     widthCm?: number | null;
     heightCm?: number | null;
     stock: number | null;
+    /** One value per optionNames entry ("Hitam", "M"); empty for simple variants. */
+    options: string[];
+    /** This variant's own photos; empty = product photos. */
+    imagePaths: string[];
     priceIdr: number | null;
     billableKg?: number;
   }[];
+  optionNames: string[];
   adminNotes: string;
   featured: boolean;
   status: ProductListingStatus;
@@ -228,18 +233,22 @@ export function ProductsPage() {
             <tbody className="divide-y divide-ink-100">
               {list.map((p) => {
                 const prices = p.variants.map((v) => v.priceIdr).filter((n): n is number => n != null);
+                const thumb = p.imagePaths[0] ?? p.variants.find((v) => v.imagePaths?.length)?.imagePaths[0];
                 return (
                   <tr key={p.id} className="hover:bg-ink-50">
                     <td className="px-4 py-3">
                       <Link to={`/products/${p.id}`} className="flex items-center gap-3">
-                        {p.imagePaths[0] ? (
-                          <img src={publicStorageUrl(p.imagePaths[0])} alt="" className="h-12 w-12 flex-none rounded-lg object-cover ring-1 ring-ink-100" loading="lazy" />
+                        {thumb ? (
+                          <img src={publicStorageUrl(thumb)} alt="" className="h-12 w-12 flex-none rounded-lg object-cover ring-1 ring-ink-100" loading="lazy" />
                         ) : (
                           <span className="flex h-12 w-12 flex-none items-center justify-center rounded-lg bg-ink-100 text-[10px] text-ink-500">tanpa foto</span>
                         )}
                         <span>
                           <span className="block font-medium text-brand-700 hover:underline">{p.name || '(belum ada nama)'}</span>
-                          <span className="block text-xs text-ink-500">{SHOP_CATEGORY_LABELS[p.shopCategory]}</span>
+                          <span className="block text-xs text-ink-500">
+                            {SHOP_CATEGORY_LABELS[p.shopCategory]}
+                            {p.variants.length > 1 && ` · ${p.variants.length} varian`}
+                          </span>
                         </span>
                       </Link>
                     </td>
