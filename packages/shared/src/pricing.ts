@@ -233,3 +233,18 @@ export function validatePricingSettings(s: PricingSettings): string[] {
   if (new Set(cats).size !== cats.length) errors.push('Kategori tidak boleh ganda');
   return errors;
 }
+
+function kgText(n: number): string {
+  return `${n.toLocaleString('id-ID', { maximumFractionDigits: 3 })} kg`;
+}
+
+/**
+ * Customer-facing wording of the weight rounding rule, e.g. "dibulatkan ke atas per 0,1 kg, minimum 0,5 kg per pesanan".
+ * Built from settings so the text never disagrees with what is charged.
+ */
+export function describeWeightRule(c: Pick<CargoSettings, 'weightRounding' | 'roundingStepKg' | 'minChargeableKg'>): string {
+  const parts: string[] = [];
+  if (c.weightRounding === 'ceil') parts.push(`dibulatkan ke atas per ${kgText(c.roundingStepKg > 0 ? c.roundingStepKg : 1)}`);
+  if (c.minChargeableKg > 0) parts.push(`minimum ${kgText(c.minChargeableKg)} per pesanan`);
+  return parts.join(', ');
+}

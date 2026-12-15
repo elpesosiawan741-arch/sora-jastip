@@ -29,8 +29,8 @@ const INITIAL = {
     internalCostPerKg: 230_000,
     volumetricDivisor: 5000,
     weightRounding: 'ceil',
-    roundingStepKg: 1,
-    minChargeableKg: 1, // decision #6 (2026-12-09): 1 kg per order
+    roundingStepKg: 0.1, // pricing strategy (2026-12-15): per 0.1 kg
+    minChargeableKg: 0.5, // pricing strategy (2026-12-15): 0.5 kg per order (was 1 kg, decision #6)
     varianceTolerancePercent: 5,
   }),
   general: generalSettingsSchema.parse({
