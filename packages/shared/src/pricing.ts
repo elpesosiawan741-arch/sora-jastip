@@ -47,6 +47,58 @@ export interface CargoSettings {
   varianceTolerancePercent: number;
   /** When the weighed cargo charge is lower than quoted beyond tolerance: keep the quote, or credit the difference. */
   underchargePolicy?: UnderchargePolicy;
+  /**
+   * "Hemat" shipping: the item is unboxed and repacked flat in Japan, charged on actual weight only
+   * (packing material included), with its own minimum. Optional: documents saved before this existed
+   * fall back to HEMAT_DEFAULTS, with Hemat switched off.
+   */
+  hematEnabled?: boolean;
+  hematMinChargeableKg?: number;
+  /** Added to the estimated weight on Hemat quotes for packing material: the larger of this percent and the minimum kg. */
+  hematPackingAllowancePercent?: number;
+  hematPackingAllowanceMinKg?: number;
+  /** Repack fee per Hemat order (IDR). */
+  repackFeeIdr?: number;
+  hematEtaText?: string;
+  langsungEtaText?: string;
+}
+
+/** hemat = repacked, actual weight only; langsung = shipped as-is to the agent, volumetric weight applies. */
+export const SHIPPING_MODES = ['hemat', 'langsung'] as const;
+export type ShippingMode = (typeof SHIPPING_MODES)[number];
+export const SHIPPING_MODE_LABEL: Record<ShippingMode, string> = { hemat: 'Hemat', langsung: 'Langsung' };
+
+export const HEMAT_DEFAULTS = {
+  hematEnabled: false,
+  hematMinChargeableKg: 0.5,
+  hematPackingAllowancePercent: 10,
+  hematPackingAllowanceMinKg: 0.1,
+  repackFeeIdr: 0,
+  hematEtaText: '4–6 minggu',
+  langsungEtaText: 'sekitar 2 minggu',
+} as const;
+
+export interface HematRules {
+  hematEnabled: boolean;
+  hematMinChargeableKg: number;
+  hematPackingAllowancePercent: number;
+  hematPackingAllowanceMinKg: number;
+  repackFeeIdr: number;
+  hematEtaText: string;
+  langsungEtaText: string;
+}
+
+/** Hemat settings with defaults filled in. */
+export function hematRules(c: Partial<Pick<CargoSettings, keyof typeof HEMAT_DEFAULTS>>): HematRules {
+  return {
+    hematEnabled: c.hematEnabled ?? HEMAT_DEFAULTS.hematEnabled,
+    hematMinChargeableKg: c.hematMinChargeableKg ?? HEMAT_DEFAULTS.hematMinChargeableKg,
+    hematPackingAllowancePercent: c.hematPackingAllowancePercent ?? HEMAT_DEFAULTS.hematPackingAllowancePercent,
+    hematPackingAllowanceMinKg: c.hematPackingAllowanceMinKg ?? HEMAT_DEFAULTS.hematPackingAllowanceMinKg,
+    repackFeeIdr: c.repackFeeIdr ?? HEMAT_DEFAULTS.repackFeeIdr,
+    hematEtaText: c.hematEtaText || HEMAT_DEFAULTS.hematEtaText,
+    langsungEtaText: c.langsungEtaText || HEMAT_DEFAULTS.langsungEtaText,
+  };
 }
 
 export type UnderchargePolicy = 'keep_quote' | 'credit_difference';
@@ -149,19 +201,21 @@ export function volumetricWeight(d: Dimensions, divisor: number): number {
   return (d.lengthCm * d.widthCm * d.heightCm) / divisor;
 }
 
-export function chargeableWeight(
-  actualKg: number,
-  d: Dimensions | null,
-  c: Pick<CargoSettings, 'volumetricDivisor' | 'weightRounding' | 'roundingStepKg' | 'minChargeableKg'>,
-): ChargeableWeight {
+type WeightRules = Pick<CargoSettings, 'volumetricDivisor' | 'weightRounding' | 'roundingStepKg' | 'minChargeableKg' | 'hematMinChargeableKg'>;
+
+/**
+ * Langsung (default): the larger of actual and volumetric weight, rounded, at least minChargeableKg.
+ * Hemat: actual weight only (the parcel is repacked, packing included), at least hematMinChargeableKg.
+ */
+export function chargeableWeight(actualKg: number, d: Dimensions | null, c: WeightRules, mode: ShippingMode = 'langsung'): ChargeableWeight {
   const volumetricKg = d ? volumetricWeight(d, c.volumetricDivisor) : 0;
-  let kg = Math.max(actualKg, volumetricKg);
+  let kg = mode === 'hemat' ? actualKg : Math.max(actualKg, volumetricKg);
   if (c.weightRounding === 'ceil') {
     const step = c.roundingStepKg > 0 ? c.roundingStepKg : 1;
     // small epsilon avoids 2.0000000001 rounding up to 3
     kg = Math.ceil(kg / step - 1e-9) * step;
   }
-  kg = Math.max(kg, c.minChargeableKg);
+  kg = Math.max(kg, minChargeableFor(c, mode));
   return { actualKg, volumetricKg: round3(volumetricKg), chargeableKg: round3(kg) };
 }
 
@@ -242,9 +296,84 @@ function kgText(n: number): string {
  * Customer-facing wording of the weight rounding rule, e.g. "dibulatkan ke atas per 0,1 kg, minimum 0,5 kg per pesanan".
  * Built from settings so the text never disagrees with what is charged.
  */
-export function describeWeightRule(c: Pick<CargoSettings, 'weightRounding' | 'roundingStepKg' | 'minChargeableKg'>): string {
+export function describeWeightRule(
+  c: Pick<CargoSettings, 'weightRounding' | 'roundingStepKg' | 'minChargeableKg' | 'hematMinChargeableKg'>,
+  mode: ShippingMode = 'langsung',
+): string {
   const parts: string[] = [];
   if (c.weightRounding === 'ceil') parts.push(`dibulatkan ke atas per ${kgText(c.roundingStepKg > 0 ? c.roundingStepKg : 1)}`);
-  if (c.minChargeableKg > 0) parts.push(`minimum ${kgText(c.minChargeableKg)} per pesanan`);
+  const min = minChargeableFor(c, mode);
+  if (min > 0) parts.push(`minimum ${kgText(min)} per pesanan`);
   return parts.join(', ');
+}
+
+export function minChargeableFor(c: Pick<CargoSettings, 'minChargeableKg' | 'hematMinChargeableKg'>, mode: ShippingMode): number {
+  return mode === 'hemat' ? (c.hematMinChargeableKg ?? HEMAT_DEFAULTS.hematMinChargeableKg) : c.minChargeableKg;
+}
+
+/**
+ * Weight used on a Hemat QUOTE: the item's estimated weight plus an allowance for packing material,
+ * because the repacked parcel is weighed with its packing. Not used at weighing (the scale already includes it).
+ */
+export function hematQuotedKg(estimatedKg: number, c: Pick<CargoSettings, 'hematPackingAllowancePercent' | 'hematPackingAllowanceMinKg'>): number {
+  const pct = c.hematPackingAllowancePercent ?? HEMAT_DEFAULTS.hematPackingAllowancePercent;
+  const minKg = c.hematPackingAllowanceMinKg ?? HEMAT_DEFAULTS.hematPackingAllowanceMinKg;
+  const allowance = Math.max((estimatedKg * pct) / 100, minKg);
+  return Math.round((estimatedKg + allowance) * 1000) / 1000;
+}
+
+export interface CargoOption {
+  mode: ShippingMode;
+  /** Weight the charge is based on before rounding (Hemat: estimate + packing allowance). */
+  basisKg: number;
+  volumetricKg: number;
+  chargeableKg: number;
+  cargoIdr: number;
+  /** Hemat only; 0 for Langsung. */
+  repackFeeIdr: number;
+  /** cargoIdr + repackFeeIdr */
+  totalIdr: number;
+  etaText: string;
+}
+
+/**
+ * Prices one parcel both ways. Hemat is null when it is switched off in settings,
+ * or when the item cannot be repacked (allowHemat false).
+ */
+export function cargoOptions(
+  estimatedKg: number,
+  d: Dimensions | null,
+  c: CargoSettings,
+  allowHemat = true,
+): { langsung: CargoOption; hemat: CargoOption | null } {
+  const h = hematRules(c);
+  const lw = chargeableWeight(estimatedKg, d, c, 'langsung');
+  const lCargo = cargoCustomerCharge(lw.chargeableKg, c);
+  const langsung: CargoOption = {
+    mode: 'langsung',
+    basisKg: estimatedKg,
+    volumetricKg: lw.volumetricKg,
+    chargeableKg: lw.chargeableKg,
+    cargoIdr: lCargo,
+    repackFeeIdr: 0,
+    totalIdr: lCargo,
+    etaText: h.langsungEtaText,
+  };
+  if (!h.hematEnabled || !allowHemat) return { langsung, hemat: null };
+  const basisKg = hematQuotedKg(estimatedKg, c);
+  const hw = chargeableWeight(basisKg, null, c, 'hemat');
+  const hCargo = cargoCustomerCharge(hw.chargeableKg, c);
+  return {
+    langsung,
+    hemat: {
+      mode: 'hemat',
+      basisKg,
+      volumetricKg: 0,
+      chargeableKg: hw.chargeableKg,
+      cargoIdr: hCargo,
+      repackFeeIdr: h.repackFeeIdr,
+      totalIdr: hCargo + h.repackFeeIdr,
+      etaText: h.hematEtaText,
+    },
+  };
 }

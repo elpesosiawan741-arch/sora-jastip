@@ -173,6 +173,13 @@ export const cargoSettingsSchema = z.object({
   minChargeableKg: z.coerce.number().min(0).max(1000),
   varianceTolerancePercent: z.coerce.number().min(0).max(100),
   underchargePolicy: z.enum(['keep_quote', 'credit_difference']).default('keep_quote'),
+  hematEnabled: z.boolean().default(false),
+  hematMinChargeableKg: z.coerce.number().min(0).max(1000).default(0.5),
+  hematPackingAllowancePercent: z.coerce.number().min(0).max(100).default(10),
+  hematPackingAllowanceMinKg: z.coerce.number().min(0).max(10).default(0.1),
+  repackFeeIdr: z.coerce.number().int().min(0).max(10_000_000).default(0),
+  hematEtaText: z.string().trim().max(40).default('4–6 minggu'),
+  langsungEtaText: z.string().trim().max(40).default('sekitar 2 minggu'),
 });
 
 export const PAYMENT_POLICIES = ['full_upfront', 'two_stage'] as const;
