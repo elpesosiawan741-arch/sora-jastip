@@ -360,8 +360,12 @@ export async function updateProduct(actor: AuthUser, id: string, input: ProductU
     const snap = await tx.get(ref);
     if (!snap.exists) throw notFound('Produk tidak ditemukan');
     const before = snap.data() as ProductDoc;
-    for (const p of input.imagePaths ?? []) {
-      if (!p.startsWith(`products/${id}/`)) throw badRequest('Foto produk tidak valid');
+    // New photos must sit in this product's folder; photos the product already has (e.g. imported from the store) stay allowed.
+    const known = new Set(before.imagePaths ?? []);
+    const bad = (input.imagePaths ?? []).filter((p) => !p.startsWith(`products/${id}/`) && !known.has(p));
+    if (bad.length) {
+      console.warn('[products] rejected photo paths', { id, bad, stored: before.imagePaths });
+      throw badRequest(`Foto produk tidak valid: ${bad.join(', ')}`);
     }
     const patch: Record<string, unknown> = { ...input };
     const src = { ...before.fieldSources };
