@@ -39,7 +39,11 @@ export function ProductCard({ p }: { p: StoreProductCard }) {
       <div className="flex flex-1 flex-col p-3 sm:p-4">
         <p className="line-clamp-2 text-sm font-medium leading-snug text-ink-900">{p.name}</p>
         {p.storeName && <p className="mt-1 truncate text-xs text-ink-500">dari {p.storeName}</p>}
-        <p className="mt-auto pt-2 text-base font-bold text-brand-800">{formatIdr(p.fromPriceIdr)}</p>
+        <p className="mt-auto pt-2 text-base font-bold text-brand-800">
+          {p.variantCount > 1 && <span className="mr-1 text-xs font-normal text-ink-500">mulai</span>}
+          {formatIdr(p.fromPriceIdr)}
+        </p>
+        {p.variantCount > 1 && <p className="text-xs text-ink-500">{p.variantCount} pilihan</p>}
       </div>
     </Link>
   );

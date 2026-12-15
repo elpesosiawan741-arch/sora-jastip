@@ -70,6 +70,13 @@ beforeAll(async () => {
         prohibitedNote: '',
         confidence: 'medium',
         notes: 'Cek berat kardus.',
+        optionNamesId: input.options ? input.options.names.map((n) => (n === 'カラー' ? 'Warna' : n === 'サイズ' ? 'Ukuran' : n)) : [],
+        variants: (input.options?.variants ?? []).map((v) => ({
+          key: v.key,
+          optionsId: v.values.map((x) => ({ ブラック: 'Hitam', ホワイト: 'Putih' })[x] ?? x),
+          unitWeightKg: v.values.includes('L') ? 0.5 : 0.3,
+          packageSizeCm: { lengthCm: 30, widthCm: 20, heightCm: v.values.includes('L') ? 8 : 5 },
+        })),
       },
     };
   });
@@ -94,6 +101,22 @@ describe('HTML parsing', () => {
     expect(r.imageUrls).toEqual(['https://x.jp/1.jpg', 'https://shop.example.jp/img/og.jpg']);
     const og = parseProductHtml('<meta property="og:title" content="Only OG"><meta property="product:price:amount" content="500">', 'https://a.jp/');
     expect(og).toMatchObject({ name: 'Only OG', priceJpy: 500 });
+  });
+
+  it('reads colours/sizes from a schema.org ProductGroup', () => {
+    const html = `<script type="application/ld+json">{"@context":"https://schema.org","@type":"ProductGroup","name":"Tee","variesBy":["https://schema.org/color","https://schema.org/size"],
+      "hasVariant":[{"@type":"Product","sku":"T-BK-M","color":"Black","size":"M","image":"https://x.jp/bk.jpg","offers":{"price":1990,"priceCurrency":"JPY","availability":"https://schema.org/InStock"}},
+      {"@type":"Product","sku":"T-WH-M","color":"White","size":"M","image":["https://x.jp/wh.jpg"],"offers":{"price":2190,"priceCurrency":"JPY","availability":"https://schema.org/OutOfStock"}}]}</script>`;
+    const r = parseProductHtml(html, 'https://shop.example.jp/tee');
+    expect(r.name).toBe('Tee');
+    expect(r.priceJpy).toBe(1990);
+    expect(r.variants).toEqual({
+      optionNames: ['Warna', 'Ukuran'],
+      items: [
+        { key: 'T-BK-M', options: ['Black', 'M'], priceJpy: 1990, imageUrls: ['https://x.jp/bk.jpg'], available: true },
+        { key: 'T-WH-M', options: ['White', 'M'], priceJpy: 2190, imageUrls: ['https://x.jp/wh.jpg'], available: false },
+      ],
+    });
   });
 
   it('Rakuten pages: seller name from the title, not "楽天市場"', () => {
@@ -356,5 +379,84 @@ describe('cart and checkout', () => {
   it('import and AI were called through the fakes only', () => {
     expect(pageCalls).toBeGreaterThan(0);
     expect(aiCalls).toBeGreaterThan(0);
+  });
+});
+
+describe('variants with their own photos (Amazon colour/size)', () => {
+  let id = '';
+  const capture = {
+    url: 'https://www.amazon.co.jp/dp/B0AAAAAAA1?th=1',
+    html: '<title>Amazon.co.jp: Tシャツ</title>',
+    name: 'ベーシック Tシャツ',
+    priceJpy: 1980,
+    imageUrls: ['https://m.media-amazon.com/images/I/black-1.jpg'],
+    pageText: '綿100%',
+    variants: {
+      optionNames: ['カラー', 'サイズ'],
+      items: [
+        { key: 'B0AAAAAAA1', options: ['ブラック', 'M'], priceJpy: 1980, imageUrls: ['https://m.media-amazon.com/images/I/black-1.jpg', 'https://m.media-amazon.com/images/I/black-2.jpg'], available: true },
+        { key: 'B0AAAAAAA2', options: ['ブラック', 'L'], priceJpy: 2180, imageUrls: ['https://m.media-amazon.com/images/I/black-1.jpg'], available: true },
+        { key: 'B0AAAAAAA3', options: ['ホワイト', 'M'], priceJpy: null, imageUrls: ['https://m.media-amazon.com/images/I/white-1.jpg'], available: true },
+        { key: 'B0AAAAAAA4', options: ['ホワイト', 'L'], priceJpy: 2180, imageUrls: ['https://m.media-amazon.com/images/I/white-1.jpg'], available: false },
+      ],
+    },
+  };
+
+  it('a captured page with variants becomes one product with a variant per colour/size', async () => {
+    const r = await request(app).post('/api/v1/admin/products/import-page').set(bearer(orderAdmin)).send(capture).expect(201);
+    id = r.body.id;
+    expect(r.body.optionNames).toEqual(['Warna', 'Ukuran']);
+    expect(r.body.variants).toHaveLength(4);
+    const [bm, bl, wm, wl] = r.body.variants;
+    expect(bm).toMatchObject({ id: 'B0AAAAAAA1', options: ['Hitam', 'M'], label: 'Hitam / M', priceJpy: 1980, weightKg: 0.3, heightCm: 5, stock: null });
+    expect(bl).toMatchObject({ options: ['Hitam', 'L'], priceJpy: 2180, weightKg: 0.5, heightCm: 8 });
+    expect(wm).toMatchObject({ options: ['Putih', 'M'], priceJpy: 1980 }); // no price on its page: main price, flagged
+    expect(wl).toMatchObject({ stock: 0 });
+    expect(bm.imagePaths).toHaveLength(2);
+    // the same photo is stored once and shared
+    expect(bl.imagePaths[0]).toBe(bm.imagePaths[0]);
+    expect(wm.imagePaths[0]).not.toBe(bm.imagePaths[0]);
+    for (const p of [...bm.imagePaths, ...wm.imagePaths]) expect(p.startsWith(`products/${id}/`)).toBe(true);
+    expect(r.body.importNotes.join(' ')).toContain('4 varian');
+    expect(r.body.importNotes.join(' ')).toContain('tanpa harga');
+    expect(r.body.problems).toEqual([]);
+  });
+
+  it('saving the form keeps variant photos; foreign photos and incomplete options are refused', async () => {
+    const p = (await request(app).get(`/api/v1/admin/products/${id}`).set(bearer(orderAdmin)).expect(200)).body;
+    const variants = p.variants.map(({ priceIdr, billableKg, ...v }: Record<string, unknown>) => v);
+    await request(app).patch(`/api/v1/admin/products/${id}`).set(bearer(orderAdmin)).send({ optionNames: p.optionNames, imagePaths: p.imagePaths, variants }).expect(200);
+    const foreign = variants.map((v: any, i: number) => (i === 0 ? { ...v, imagePaths: ['products/OtherProduct1/x.jpg'] } : v));
+    const bad = await request(app).patch(`/api/v1/admin/products/${id}`).set(bearer(orderAdmin)).send({ variants: foreign }).expect(400);
+    expect(bad.body.error.message).toContain('products/OtherProduct1/x.jpg');
+    const missing = variants.map((v: any, i: number) => (i === 0 ? { ...v, options: ['Hitam'] } : v));
+    await request(app).patch(`/api/v1/admin/products/${id}`).set(bearer(orderAdmin)).send({ variants: missing }).expect(400);
+    const dup = variants.map((v: any, i: number) => (i === 1 ? { ...v, options: ['Hitam', 'M'] } : v));
+    await request(app).patch(`/api/v1/admin/products/${id}`).set(bearer(orderAdmin)).send({ variants: dup }).expect(400);
+    // renaming an option value renames the variant
+    const renamed = variants.map((v: any, i: number) => (i === 0 ? { ...v, options: ['Hitam Pekat', 'M'] } : v));
+    const ok = await request(app).patch(`/api/v1/admin/products/${id}`).set(bearer(orderAdmin)).send({ variants: renamed }).expect(200);
+    expect(ok.body).toBeTruthy();
+    const after = (await request(app).get(`/api/v1/admin/products/${id}`).set(bearer(orderAdmin)).expect(200)).body;
+    expect(after.variants[0].label).toBe('Hitam Pekat / M');
+  });
+
+  it('the shop shows options and each variant with its own photos; the cart names the variant', async () => {
+    await request(app).post(`/api/v1/admin/products/${id}/status`).set(bearer(orderAdmin)).send({ status: 'published' }).expect(200);
+    const list = await request(app).get('/api/v1/store/products').expect(200);
+    const card = list.body.products.find((c: any) => c.id === id);
+    expect(card.variantCount).toBe(4);
+    expect(card.imagePath).toBeTruthy();
+    const d = (await request(app).get(`/api/v1/store/products/${card.slug}`).expect(200)).body;
+    expect(d.optionNames).toEqual(['Warna', 'Ukuran']);
+    expect(d.variants[1]).toMatchObject({ options: ['Hitam', 'L'], label: 'Hitam / L', available: true });
+    expect(d.variants[1].imagePaths.length).toBeGreaterThan(0);
+    expect(d.variants[3]).toMatchObject({ available: false });
+    expect(d.variants[1].priceIdr).toBeGreaterThan(d.variants[0].priceIdr); // heavier and dearer
+    const q = await request(app)
+      .post('/api/v1/store/quote')
+      .send({ items: [{ productId: id, variantId: 'B0AAAAAAA2', quantity: 1 }] })
+      .expect(200);
+    expect(q.body.lines[0].name).toContain('(Hitam / L)');
   });
 });

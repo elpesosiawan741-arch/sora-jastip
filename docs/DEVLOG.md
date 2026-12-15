@@ -98,3 +98,7 @@
 - Perbaikan: nomor keputusan kategori pengeluaran diganti ke K (nomor 15 di rencana adalah barang terlarang).
 - Tes: 50 unit, 113 emulator, uji browser halaman kebijakan (pelanggan HP + editor admin).
 
+
+## 2026-12-15 — Varian produk Toko (foto, harga, stok per varian)
+- Pilihan bertingkat (Warna × Ukuran), foto per varian, import varian Amazon lewat bookmark, ProductGroup,
+  AI berat per varian. Detail: `docs/TOKO-VARIAN-REPORT.md`.

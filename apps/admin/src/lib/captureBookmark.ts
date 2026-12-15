@@ -7,6 +7,10 @@
  * Photos: Amazon's own gallery only (not review photos); elsewhere large, roughly square images near the top of the
  * page, and on Rakuten only the shop's own images (not Rakuten card banners).
  *
+ * Variants (Amazon): the page's colour/size list is read from Amazon's own script data, then each variant's page is
+ * opened in the background from the admin's browser (same site, max 30, three at a time) for its photos, price and stock.
+ * The import tab is opened right away (a pop-up opened later would be blocked) and filled in when done.
+ *
  * Plain ES5 on purpose: it runs inside other sites' pages, untouched by our build.
  */
 const SOURCE = String.raw`(function(){
@@ -17,8 +21,24 @@ var h=location.hostname,parts=[],ti=q('title');
 if(ti)parts.push(ti.outerHTML);
 [].forEach.call(document.querySelectorAll('meta[property],meta[name],meta[itemprop]'),function(m){parts.push(m.outerHTML)});
 [].forEach.call(document.querySelectorAll('script[type="application/ld+json"]'),function(s){parts.push(s.outerHTML)});
-var html=parts.join('\n').slice(0,60000),name='',price=null,imgs=[],text='';
-if(/(^|\.)amazon\.co\.jp$/.test(h)){
+var html=parts.join('\n').slice(0,60000),name='',price=null,imgs=[],text='',amz=/(^|\.)amazon\.co\.jp$/.test(h);
+function bal(s,i){var d=0,qt='',e=0;for(var j=i;j<s.length;j++){var c=s.charAt(j);if(qt){if(e)e=0;else if(c=='\\')e=1;else if(c==qt)qt='';continue}if(c=='"'||c=="'"){qt=c;continue}if(c=='{'||c=='[')d++;else if(c=='}'||c==']'){d--;if(!d)return s.slice(i,j+1)}}return null}
+function jv(s,k){var m=new RegExp('["\']'+k+'["\']\\s*:\\s*([\\[{])').exec(s);if(!m)return null;var b=bal(s,m.index+m[0].length-1);if(!b)return null;try{return JSON.parse(b)}catch(e){try{return JSON.parse(b.replace(/'/g,'"'))}catch(e2){return null}}}
+function amzList(){var src='';[].forEach.call(document.scripts,function(s){var x=s.textContent||'';if(!src&&(x.indexOf('dimensionValuesDisplayData')>=0||x.indexOf('dimensionToAsinMap')>=0))src=x});if(!src)return null;
+var dv=jv(src,'dimensionValuesDisplayData'),nm=jv(src,'dimensionsDisplay');
+if(!dv){var mp=jv(src,'dimensionToAsinMap'),vv=jv(src,'variationValues'),dm=jv(src,'dimensions');if(mp&&vv&&dm){dv={};for(var k in mp){dv[mp[k]]=k.split('_').map(function(n,i){return(vv[dm[i]]||[])[+n]||''})}}}
+if(!dv)return null;var as=Object.keys(dv).filter(function(a){return /^[A-Z0-9]{10}$/.test(a)&&dv[a]&&dv[a].length});if(as.length<2)return null;
+var n=dv[as[0]].length;if(!nm||nm.length!=n){nm=[];for(var i=0;i<n;i++)nm.push('Pilihan '+(i+1))}
+return{names:nm,asins:as,dv:dv}}
+function amzPage(a){return fetch('/dp/'+a+'?th=1&psc=1',{credentials:'include'}).then(function(r){return r.text()}).then(function(x){
+var d=new DOMParser().parseFromString(x,'text/html');if(!d.querySelector('#productTitle'))throw new Error('blocked');
+var pr=null,im=[],av=null,pe=d.querySelector('#corePrice_feature_div .a-offscreen')||d.querySelector('#corePriceDisplay_desktop_feature_div .a-offscreen')||d.querySelector('.priceToPay .a-offscreen')||d.querySelector('#apex_desktop .a-offscreen')||d.querySelector('#twister-plus-price-data-price');
+if(pe){var pn=parseInt(String(pe.value||pe.textContent||'').replace(/[^0-9.]/g,''),10);if(pn>0)pr=pn}
+var ci=/["']colorImages["']\s*:\s*\{\s*["']initial["']\s*:\s*\[/.exec(x);if(ci){var b=bal(x,ci.index+ci[0].length-1);try{JSON.parse(b).forEach(function(g){var u=g.hiRes||g.large;if(u)im.push(u)})}catch(e){}}
+if(!im.length){var li=d.querySelector('#landingImage');if(li&&li.getAttribute('data-old-hires'))im.push(li.getAttribute('data-old-hires'))}
+var at=t(d.querySelector('#availability'))+t(d.querySelector('#outOfStock'));if(/在庫切れ|取り扱いできません|unavailable|out of stock/i.test(at))av=false;else if(pr)av=true;
+return{key:a,priceJpy:pr,imageUrls:im.filter(function(u){return /^https:/.test(u)}).slice(0,6),available:av}})}
+if(amz){
 name=t(q('#productTitle'));
 var p=q('#corePrice_feature_div .a-offscreen')||q('#corePriceDisplay_desktop_feature_div .a-offscreen')||q('#apex_desktop .a-offscreen')||q('.a-price .a-offscreen');
 if(p){var n=parseInt(t(p).replace(/[^0-9]/g,''),10);if(n>0)price=n}
@@ -34,8 +54,18 @@ var seen={};imgs=imgs.concat(big).filter(function(u){if(!/^https:/.test(u)||u.le
 if(!text)text=t(q('main')||document.body);
 text=text.replace(/\n{3,}/g,'\n\n').slice(0,6000);
 var data={url:location.href,html:html,name:name.slice(0,400),priceJpy:price,imageUrls:imgs,pageText:text};
-var w=window.open(A+'/products/import#'+encodeURIComponent(JSON.stringify(data)),'_blank');
-if(!w)alert('Izinkan pop-up untuk '+h+', lalu klik tombol Kirim ke Sora lagi.');
+function go(w){var u=A+'/products/import#'+encodeURIComponent(JSON.stringify(data));if(w)w.location.href=u;else if(!window.open(u,'_blank'))alert('Izinkan pop-up untuk '+h+', lalu klik tombol Kirim ke Sora lagi.')}
+var L=amz?amzList():null;
+if(!L){go(null);return}
+var w=window.open('about:blank','_blank');if(!w){alert('Izinkan pop-up untuk '+h+', lalu klik tombol Kirim ke Sora lagi.');return}
+try{w.document.write('<p style="font:16px sans-serif;padding:24px">Sora: membaca varian produk…</p>')}catch(e){}
+var box=document.createElement('div');box.style.cssText='position:fixed;top:12px;right:12px;z-index:2147483647;background:#1f1f1f;color:#fff;font:14px sans-serif;padding:10px 14px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.3)';document.body.appendChild(box);
+var list=L.asins.slice(0,30),out=[],done=0,fails=0,next=0;
+function show(){box.textContent='Sora: membaca varian '+done+'/'+list.length+'…'}show();
+function finish(){box.parentNode&&box.parentNode.removeChild(box);
+data.variants={optionNames:L.names.map(function(x){return String(x).slice(0,60)}),total:L.asins.length,items:list.map(function(a,i){var r=out[i]||{key:a,priceJpy:null,imageUrls:[],available:null};r.options=L.dv[a].map(function(x){return String(x).slice(0,120)});return r})};go(w)}
+function work(){if(next>=list.length)return Promise.resolve();var i=next++;return amzPage(list[i]).then(function(r){out[i]=r},function(){fails++}).then(function(){done++;show();if(fails>=4)next=list.length;return work()})}
+Promise.all([work(),work(),work()]).then(finish,finish);
 })();`;
 
 /** javascript: URL for the bookmark, pointing at this admin site. */

@@ -26,6 +26,10 @@ import {
   type ProductCapture,
   storeBillableKg,
   variantDimensions,
+  variantDisplayLabel,
+  variantOptionProblems,
+  MAX_VARIANT_PHOTOS,
+  MAX_VARIANTS,
   type storeCheckoutSchema,
 } from '@sora/shared';
 import type { z } from 'zod';
@@ -35,7 +39,7 @@ import type { AuthUser } from '../middleware/auth';
 import { writeAudit } from './audit';
 import { guessMarketplace, nextOrderNo } from './orders';
 import { AI_IMAGE_TYPES, getProductAi, type ProductAiResult } from './productAi';
-import { FetchError, findJsonLdProduct, parseProductHtml, productFetcher, rakutenItemCode, type FetchedImage, type FetchedProduct } from './productFetch';
+import { FetchError, findJsonLdProduct, parseProductHtml, productFetcher, rakutenItemCode, type FetchedImage, type FetchedProduct, type FetchedVariants } from './productFetch';
 import { customerView } from './quotations';
 import { toJson } from './serialize';
 import { getCargo, getGeneral, getPricing } from './settings';
@@ -55,6 +59,8 @@ export interface ProductDoc {
   sourceType: 'online' | 'offline';
   domesticShippingJpy: number;
   imagePaths: string[];
+  /** Option group names ("Warna", "Ukuran"); missing on products saved before options existed. */
+  optionNames?: string[];
   variants: ProductVariant[];
   adminNotes: string;
   featured: boolean;
@@ -72,6 +78,20 @@ export interface ProductDoc {
 }
 
 const products = () => db().collection('products');
+
+/** Products saved before options and variant photos existed lack those fields: fill them in on read. */
+function normalized(p: ProductDoc): ProductDoc & { optionNames: string[] } {
+  return {
+    ...p,
+    optionNames: p.optionNames ?? [],
+    variants: (p.variants ?? []).map((v) => ({ ...v, options: v.options ?? [], imagePaths: v.imagePaths ?? [] })),
+  };
+}
+
+/** All photos a product uses: its own plus every variant's. */
+function allPhotoPaths(p: Pick<ProductDoc, 'imagePaths' | 'variants'>): string[] {
+  return [...new Set([...(p.imagePaths ?? []), ...(p.variants ?? []).flatMap((v) => v.imagePaths ?? [])])];
+}
 const clampKg = (n: number) => Math.min(100, Math.max(0.01, Math.round(n * 100) / 100));
 const clampCm = (n: number) => Math.min(300, Math.max(1, Math.round(n * 10) / 10));
 /** AI package size → variant fields; all null when AI gave none or nonsense. */
@@ -95,7 +115,8 @@ function emptyProduct(actor: AuthUser, id: string, patch: Partial<ProductDoc>): 
     sourceType: 'offline',
     domesticShippingJpy: 0,
     imagePaths: [],
-    variants: [{ id: 'std', label: 'Standar', priceJpy: 0, weightKg: 0, lengthCm: null, widthCm: null, heightCm: null, stock: null }],
+    optionNames: [],
+    variants: [{ id: 'std', label: 'Standar', priceJpy: 0, weightKg: 0, lengthCm: null, widthCm: null, heightCm: null, stock: null, options: [], imagePaths: [] }],
     adminNotes: '',
     featured: false,
     status: 'draft',
@@ -111,6 +132,40 @@ function emptyProduct(actor: AuthUser, id: string, patch: Partial<ProductDoc>): 
     updatedBy: actor.uid,
     ...patch,
   };
+}
+
+const MAX_IMPORT_PHOTOS = 60;
+const PHOTOS_PER_VARIANT = Math.min(5, MAX_VARIANT_PHOTOS);
+
+/** Runs fn over items with at most `limit` running at once; results keep the input order. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]!, i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+/** Store variants worth importing: at least two, each with one value per option, combinations unique. */
+function usableVariants(v: FetchedVariants | null | undefined): (FetchedVariants & { dropped: boolean }) | null {
+  if (!v || v.items.length < 2 || v.optionNames.length === 0 || v.optionNames.length > 3) return null;
+  const seen = new Set<string>();
+  const items = v.items
+    .map((it) => ({ ...it, options: it.options.map((o) => o.replace(/\s+/g, ' ').trim()) }))
+    .filter((it) => {
+      if (it.options.length !== v.optionNames.length || it.options.some((o) => !o)) return false;
+      const k = it.options.join('\u0000').toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  if (items.length < 2) return null;
+  return { optionNames: v.optionNames.map((n) => n.replace(/\s+/g, ' ').trim() || 'Pilihan'), items: items.slice(0, MAX_VARIANTS), dropped: items.length > MAX_VARIANTS || (v.total ?? 0) > v.items.length };
 }
 
 function extFor(contentType: string) {
@@ -160,6 +215,7 @@ function capturedProduct(c: ProductCapture): FetchedProduct {
     name: (findJsonLdProduct(c.html)?.name ? parsed.name : '') || clean(c.name).slice(0, 300) || parsed.name,
     priceJpy: parsed.priceJpy ?? (c.priceJpy && c.priceJpy > 0 ? c.priceJpy : null),
     imageUrls: [...new Set([...parsed.imageUrls, ...c.imageUrls])].slice(0, 8),
+    variants: c.variants && c.variants.items.length >= 2 ? c.variants : parsed.variants,
     via: 'browser',
   };
 }
@@ -188,20 +244,47 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string, c
     );
   }
 
+  // Photos: the page's gallery, plus each variant's own photos. The same photo is stored once.
   const images: FetchedImage[] = [];
-  const imagePaths: string[] = [];
-  for (const src of fetched?.imageUrls ?? []) {
-    if (imagePaths.length >= 6) break;
-    try {
-      const img = await productFetcher().image(src);
-      imagePaths.push(await saveImage(ref.id, img));
-      if (AI_IMAGE_TYPES.includes(img.contentType) && img.data.length <= 5 * 1024 * 1024) images.push(img);
-    } catch {
-      /* one broken image is not fatal */
+  const pathByUrl = new Map<string, Promise<string | null>>();
+  let downloads = 0;
+  const grab = (src: string) => {
+    let p = pathByUrl.get(src);
+    if (!p) {
+      p = (async () => {
+        if (downloads >= MAX_IMPORT_PHOTOS) return null;
+        downloads++;
+        try {
+          const img = await productFetcher().image(src);
+          const path = await saveImage(ref.id, img);
+          if (images.length < 3 && AI_IMAGE_TYPES.includes(img.contentType) && img.data.length <= 5 * 1024 * 1024) images.push(img);
+          return path;
+        } catch {
+          return null; // one broken image is not fatal
+        }
+      })();
+      pathByUrl.set(src, p);
     }
+    return p;
+  };
+  const grabAll = async (urls: string[], max: number) => {
+    const out: string[] = [];
+    for (const u of urls) {
+      if (out.length >= max) break;
+      const path = await grab(u);
+      if (path && !out.includes(path)) out.push(path);
+    }
+    return out;
+  };
+  const imagePaths = await grabAll(fetched?.imageUrls ?? [], 6);
+
+  const found = usableVariants(fetched?.variants);
+  const variantPhotos = await mapLimit(found?.items ?? [], 4, (v) => grabAll(v.imageUrls, PHOTOS_PER_VARIANT));
+  const anyPhotos = imagePaths.length > 0 || variantPhotos.some((x) => x.length > 0);
+  if (fetched && (fetched.imageUrls.length > 0 || (found?.items.some((v) => v.imageUrls.length) ?? false)) && !anyPhotos) {
+    notes.push('Foto dari toko tidak bisa diunduh. Upload foto manual.');
   }
-  if (fetched && fetched.imageUrls.length > 0 && imagePaths.length === 0) notes.push('Foto dari toko tidak bisa diunduh. Upload foto manual.');
-  if (fetched?.available === false) notes.push('Toko menandai produk ini sedang habis.');
+  if (fetched?.available === false && !found) notes.push('Toko menandai produk ini sedang habis.');
 
   let ai: Awaited<ReturnType<typeof runAi>> | null = null;
   try {
@@ -211,6 +294,7 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string, c
       originalName: fetched?.name ?? '',
       originalDescription: [fetched?.description ?? '', captured?.pageText ? `Teks halaman:\n${captured.pageText}` : ''].filter(Boolean).join('\n\n'),
       knownPriceJpy: fetched?.priceJpy ?? null,
+      options: found ? { names: found.optionNames, variants: found.items.map((v) => ({ key: v.key, values: v.options })) } : null,
       images: images.slice(0, 3),
     });
   } catch (e) {
@@ -225,13 +309,51 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string, c
   if (description) src.description = r?.descriptionId?.trim() ? 'ai' : 'marketplace';
   if (r) src.shopCategory = 'ai';
   const priceJpy = fetched?.priceJpy ?? (r?.priceJpy && r.priceJpy > 0 ? Math.round(r.priceJpy) : 0);
-  if (priceJpy) src.priceJpy = fetched?.priceJpy ? 'marketplace' : 'ai';
+  if (priceJpy || found?.items.some((v) => v.priceJpy)) src.priceJpy = fetched?.priceJpy || found?.items.some((v) => v.priceJpy) ? 'marketplace' : 'ai';
   const weightKg = r ? clampKg(r.unitWeightKg) : 0;
   if (weightKg) src.weightKg = 'ai';
   const size = aiSize(r?.packageSizeCm);
   if (size.lengthCm) src.sizeCm = 'ai';
-  if (imagePaths.length) src.imagePaths = 'marketplace';
+  if (anyPhotos) src.imagePaths = 'marketplace';
   if (fetched?.shippingIncluded === false) notes.push('Toko menulis ongkir belum termasuk (送料別): isi ongkir domestik Jepang.');
+
+  let optionNames: string[] = [];
+  let variants: ProductVariant[] = [{ id: 'std', label: 'Standar', priceJpy, weightKg, ...size, stock: null, options: [], imagePaths: [] }];
+  if (found) {
+    const aiNames = r?.optionNamesId?.map((n) => n.trim()).filter(Boolean) ?? [];
+    optionNames = (aiNames.length === found.optionNames.length ? aiNames : found.optionNames).map((n) => n.slice(0, 30));
+    const usedIds = new Set<string>();
+    variants = found.items.map((v, i) => {
+      const est = r?.variants?.find((x) => x.key === v.key);
+      const aiValues = est?.optionsId?.map((o) => o.trim()) ?? [];
+      const options = (aiValues.length === v.options.length && aiValues.every(Boolean) ? aiValues : v.options).map((o) => o.slice(0, 60));
+      const id = /^[A-Za-z0-9_-]{1,32}$/.test(v.key) && !usedIds.has(v.key) ? v.key : `v${i + 1}`;
+      usedIds.add(id);
+      const vSize = est ? aiSize(est.packageSizeCm) : size;
+      return {
+        id,
+        label: options.join(' / ').slice(0, 80),
+        priceJpy: v.priceJpy ?? priceJpy,
+        weightKg: est && est.unitWeightKg > 0 ? clampKg(est.unitWeightKg) : weightKg,
+        ...(vSize.lengthCm ? vSize : size),
+        stock: v.available === false ? 0 : null,
+        options,
+        imagePaths: variantPhotos[i] ?? [],
+      };
+    });
+    // options shown in their original spelling too, so staff can match them on the store page
+    const translated = variants.some((v, i) => v.options.join('|') !== found.items[i]!.options.join('|'));
+    notes.push(
+      `Ditemukan ${variants.length} varian (${optionNames.join(' × ')}). Foto, harga dan stok diambil per varian; berat dan ukuran ditebak AI per varian.` +
+        (translated ? ' Nama pilihan diterjemahkan AI, cek ejaannya.' : ''),
+    );
+    const noPrice = found.items.filter((v) => v.priceJpy == null).length;
+    if (noPrice) notes.push(`${noPrice} varian tanpa harga di halaman toko: memakai harga utama, mohon cek.`);
+    const soldOut = found.items.filter((v) => v.available === false).length;
+    if (soldOut) notes.push(`${soldOut} varian sedang habis di toko: stoknya diisi 0 (tampil "habis").`);
+    if (found.dropped) notes.push(`Hanya ${MAX_VARIANTS} varian pertama yang diambil (toko punya lebih banyak).`);
+    if (downloads >= MAX_IMPORT_PHOTOS) notes.push(`Foto dibatasi ${MAX_IMPORT_PHOTOS} per produk; sebagian varian mungkin perlu foto tambahan.`);
+  }
 
   const importRef = db().collection('productImports').doc();
   const doc = emptyProduct(actor, ref.id, {
@@ -244,7 +366,8 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string, c
     sourceUrl: url,
     sourceType: 'online',
     imagePaths,
-    variants: [{ id: 'std', label: 'Standar', priceJpy, weightKg, ...size, stock: null }],
+    optionNames,
+    variants,
     fieldSources: src,
     ai: r ? { prohibitedRisk: r.prohibitedRisk, prohibitedNote: r.prohibitedNote, confidence: r.confidence, notes: r.notes, model: ai!.model } : null,
     importId: importRef.id,
@@ -286,8 +409,8 @@ export async function aiFillProduct(actor: AuthUser, id: string, ip?: string) {
   const ref = products().doc(id);
   const snap = await ref.get();
   if (!snap.exists) throw notFound('Produk tidak ditemukan');
-  const p = snap.data() as ProductDoc;
-  const images = await loadImages(p.imagePaths);
+  const p = normalized(snap.data() as ProductDoc);
+  const images = await loadImages(allPhotoPaths(p));
   if (images.length === 0 && !p.name && !p.originalName && !p.sourceUrl) {
     throw badRequest('Upload foto produk atau isi nama dulu, supaya AI punya bahan.');
   }
@@ -297,6 +420,7 @@ export async function aiFillProduct(actor: AuthUser, id: string, ip?: string) {
     originalName: p.originalName || p.name,
     originalDescription: p.description,
     knownPriceJpy: p.variants[0]?.priceJpy || null,
+    options: p.optionNames.length && p.variants.length > 1 ? { names: p.optionNames, variants: p.variants.map((v) => ({ key: v.id, values: v.options })) } : null,
     images,
   });
   const r = ai.result;
@@ -316,13 +440,22 @@ export async function aiFillProduct(actor: AuthUser, id: string, ip?: string) {
     src.shopCategory = 'ai';
   }
   const variants = p.variants.map((v) => ({ ...v }));
+  // per-variant estimate when AI gave one (sizes S vs XL weigh differently), else the product's
+  const estFor = (id: string) => r.variants?.find((x) => x.key === id);
   if (src.weightKg !== 'manual') {
-    for (const v of variants) if (!v.weightKg || src.weightKg === 'ai') v.weightKg = clampKg(r.unitWeightKg);
+    for (const v of variants) {
+      const est = estFor(v.id);
+      if (!v.weightKg || src.weightKg === 'ai') v.weightKg = clampKg(est && est.unitWeightKg > 0 ? est.unitWeightKg : r.unitWeightKg);
+    }
     src.weightKg = 'ai';
   }
   const size = aiSize(r.packageSizeCm);
   if (src.sizeCm !== 'manual' && src.sizeCm !== 'marketplace' && size.lengthCm) {
-    for (const v of variants) if (!variantDimensions(v) || src.sizeCm === 'ai') Object.assign(v, size);
+    for (const v of variants) {
+      const est = estFor(v.id);
+      const vSize = est ? aiSize(est.packageSizeCm) : size;
+      if (!variantDimensions(v) || src.sizeCm === 'ai') Object.assign(v, vSize.lengthCm ? vSize : size);
+    }
     src.sizeCm = 'ai';
   }
   if (free('priceJpy') && r.priceJpy && r.priceJpy > 0) {
@@ -359,12 +492,13 @@ export async function updateProduct(actor: AuthUser, id: string, input: ProductU
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw notFound('Produk tidak ditemukan');
-    const before = snap.data() as ProductDoc;
+    const before = normalized(snap.data() as ProductDoc);
     // New photos must sit in this product's folder; photos the product already has (e.g. imported from the store) stay allowed.
-    const known = new Set(before.imagePaths ?? []);
-    const bad = (input.imagePaths ?? []).filter((p) => !p.startsWith(`products/${id}/`) && !known.has(p));
+    const known = new Set(allPhotoPaths(before));
+    const sent = [...(input.imagePaths ?? []), ...(input.variants ?? []).flatMap((v) => v.imagePaths ?? [])];
+    const bad = [...new Set(sent)].filter((p) => !p.startsWith(`products/${id}/`) && !known.has(p));
     if (bad.length) {
-      console.warn('[products] rejected photo paths', { id, bad, stored: before.imagePaths });
+      console.warn('[products] rejected photo paths', { id, bad, stored: [...known] });
       throw badRequest(`Foto produk tidak valid: ${bad.join(', ')}`);
     }
     const patch: Record<string, unknown> = { ...input };
@@ -379,12 +513,20 @@ export async function updateProduct(actor: AuthUser, id: string, input: ProductU
       if (input.variants.some((v) => v.weightKg !== old(v.id)?.weightKg)) src.weightKg = 'manual';
       const sizeKey = (v?: { lengthCm?: number | null; widthCm?: number | null; heightCm?: number | null }) => `${v?.lengthCm ?? ''}x${v?.widthCm ?? ''}x${v?.heightCm ?? ''}`;
       if (input.variants.some((v) => sizeKey(v) !== sizeKey(old(v.id)))) src.sizeCm = 'manual';
+      if (input.variants.some((v) => !valuesEqual(v.imagePaths, old(v.id)?.imagePaths ?? []))) src.imagePaths = 'manual';
+      // with options, the label is always the option values ("Hitam / M")
+      const names = input.optionNames ?? before.optionNames;
+      patch.variants = input.variants.map((v) => (names.length ? { ...v, label: variantDisplayLabel(v).slice(0, 80) } : { ...v, options: [] }));
     }
     patch.fieldSources = src;
     if (input.name && !before.publishedAt) patch.slug = productSlug(input.name, id);
     if (input.sourceUrl !== undefined && input.sourceUrl !== null && !/^https?:\/\//.test(input.sourceUrl)) throw badRequest('Link sumber tidak valid');
 
-    const next = { ...before, ...patch } as ProductDoc;
+    const next = { ...before, ...patch } as ReturnType<typeof normalized>;
+    if (input.optionNames !== undefined || input.variants !== undefined) {
+      const optionProblems = variantOptionProblems(next.optionNames, next.variants);
+      if (optionProblems.length) throw badRequest(`Varian belum lengkap: ${optionProblems.join('; ')}`);
+    }
     if (before.status === 'published') {
       const problems = publishProblems(next);
       if (problems.length) throw conflict(`Produk sedang tayang, perubahan ini membuatnya tidak lengkap: ${problems.join('; ')}`);
@@ -410,7 +552,7 @@ export async function updateProduct(actor: AuthUser, id: string, input: ProductU
 export function publishProblems(p: Pick<ProductDoc, 'name' | 'imagePaths' | 'variants'>): string[] {
   const out: string[] = [];
   if (!p.name || p.name.length < 2) out.push('nama produk belum diisi');
-  if (p.imagePaths.length === 0) out.push('belum ada foto');
+  if (allPhotoPaths(p).length === 0) out.push('belum ada foto');
   if (p.variants.length === 0) out.push('belum ada varian');
   for (const v of p.variants) {
     if (!(v.priceJpy > 0)) out.push(`harga JPY varian "${v.label}" belum diisi`);
@@ -437,7 +579,7 @@ export async function setProductStatus(actor: AuthUser, id: string, status: Prod
 }
 
 function adminView(snap: DocumentSnapshot, pricing: PricingSettings, cargo: CargoSettings) {
-  const p = snap.data() as ProductDoc;
+  const p = normalized(snap.data() as ProductDoc);
   return {
     id: snap.id,
     ...toJson<Record<string, unknown>>(p),
@@ -492,8 +634,9 @@ function card(id: string, p: ProductDoc, pricing: PricingSettings, cargo: CargoS
     name: p.name,
     shopCategory: p.shopCategory,
     storeName: p.storeName,
-    imagePath: p.imagePaths[0] ?? null,
+    imagePath: p.imagePaths[0] ?? p.variants.find((v) => v.imagePaths?.length)?.imagePaths?.[0] ?? null,
     fromPriceIdr: Math.min(...prices),
+    variantCount: p.variants.length,
     soldOut: p.status === 'sold_out' || !p.variants.some(variantAvailable),
     featured: !!p.featured,
   };
@@ -515,8 +658,9 @@ export async function getCatalogProduct(slugOrId: string): Promise<StoreProductD
     const byId = await products().doc(slugOrId).get();
     if (byId.exists) snap = byId;
   }
-  const p = snap?.data() as ProductDoc | undefined;
-  if (!snap || !p || !LISTED.includes(p.status)) throw notFound('Produk tidak ditemukan');
+  const raw = snap?.data() as ProductDoc | undefined;
+  if (!snap || !raw || !LISTED.includes(raw.status)) throw notFound('Produk tidak ditemukan');
+  const p = normalized(raw);
   const [pricing, cargo] = await Promise.all([getPricing(), getCargo()]);
   const c = card(snap.id, p, pricing.value, cargo.value);
   return {
@@ -529,9 +673,12 @@ export async function getCatalogProduct(slugOrId: string): Promise<StoreProductD
     featured: c.featured,
     description: p.description,
     imagePaths: p.imagePaths,
+    optionNames: p.optionNames,
     variants: p.variants.map((v) => ({
       id: v.id,
-      label: v.label,
+      label: variantDisplayLabel(v),
+      options: v.options,
+      imagePaths: v.imagePaths,
       priceIdr: storeUnitPrice({ ...v, domesticShippingJpy: p.domesticShippingJpy, category: p.category }, pricing.value, cargo.value),
       weightKg: v.weightKg,
       billableKg: storeBillableKg(v, cargo.value),
@@ -578,7 +725,7 @@ function quoteFromResolved(resolved: ResolvedLine[], pricing: PricingSettings, c
     ok.map((r) => ({
       productId: r.line.productId,
       variantId: r.line.variantId,
-      name: r.product!.variants.length > 1 ? `${r.product!.name} (${r.variant!.label})` : r.product!.name,
+      name: r.product!.variants.length > 1 ? `${r.product!.name} (${variantDisplayLabel(r.variant!)})` : r.product!.name,
       quantity: r.line.quantity,
       priceJpy: r.variant!.priceJpy,
       weightKg: r.variant!.weightKg,
@@ -689,9 +836,9 @@ export async function checkoutStore(user: AuthUser, input: Checkout) {
         quantity: r.line.quantity,
         size: '',
         color: '',
-        variation: r.product!.variants.length > 1 ? r.variant!.label : '',
+        variation: r.product!.variants.length > 1 ? variantDisplayLabel(r.variant!) : '',
         notes: r.product!.sourceType === 'offline' ? `Toko offline: ${r.product!.storeName}` : '',
-        imagePaths: r.product!.imagePaths.slice(0, 1),
+        imagePaths: (r.variant!.imagePaths?.length ? r.variant!.imagePaths : r.product!.imagePaths).slice(0, 1),
         position,
         customerId: user.uid,
         priceJpy: r.variant!.priceJpy,
