@@ -68,6 +68,10 @@ const faqs: { q: string; a: string; link?: { to: string; label: string } }[] = [
     a: 'Harga produk dalam yen dikonversi ke rupiah dengan kurs yang tercantum di penawaran, ditambah biaya jasa, ditambah estimasi ongkos kargo berdasarkan berat. Semua komponen dirinci di penawaran sebelum Anda membayar.',
   },
   {
+    q: 'Apa beda pengiriman Hemat dan Langsung?',
+    a: 'Hemat: barang yang bisa dikeluarkan dari kardusnya (misalnya tas atau jam tanpa box) kami kemas ulang dengan rapat, jadi ongkir dihitung dari berat asli, bukan ukuran kardus. Waktunya lebih lama karena ikut jadwal batch. Langsung: barang dikirim apa adanya dengan kardus toko dan lebih cepat, tapi ongkir memakai berat volume bila kardusnya besar. Figure dan barang yang kardusnya harus utuh selalu dikirim Langsung. Pilihan dan estimasi waktunya tampil di penawaran dan keranjang.',
+  },
+  {
     q: 'Berapa lama penawaran berlaku?',
     a: 'Penawaran berlaku dalam batas waktu yang tertulis di penawaran, karena kurs yen bisa berubah. Kalau lewat, Anda bisa meminta penawaran baru.',
   },

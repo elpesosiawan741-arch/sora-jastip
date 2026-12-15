@@ -218,8 +218,15 @@ export async function periodReport(from: Date, to: Date) {
     orderNo: o.orderNo as string,
     customerName: o.customerName as string,
     deliveredAt: toJson<string>(o.deliveredAt),
+    shippingMode: ((o.shippingMode as string | undefined) ?? 'langsung') as 'hemat' | 'langsung',
     ...summarizeOrderLedger(byOrder.get(o.id) ?? []),
   }));
+  const byShippingMode = (['hemat', 'langsung'] as const).map((mode) => {
+    const rows = orders.filter((o) => o.shippingMode === mode);
+    const revenueIdr = rows.reduce((a, o) => a + (o.netRevenueIdr || 0), 0);
+    const contributionIdr = rows.reduce((a, o) => a + (o.contributionIdr || 0), 0);
+    return { mode, orders: rows.length, revenueIdr, contributionIdr, marginPercent: revenueIdr > 0 ? Math.round((contributionIdr / revenueIdr) * 1000) / 10 : null };
+  });
   const sum = (k: keyof (typeof orders)[number]) => orders.reduce((a, o) => a + ((o[k] as number) || 0), 0);
   const revenue = sum('netRevenueIdr');
   const directCost = sum('totalCostIdr');
@@ -251,6 +258,7 @@ export async function periodReport(from: Date, to: Date) {
       operatingProfitIdr: contribution - expenses,
       marginPercent: revenue > 0 ? Math.round((contribution / revenue) * 1000) / 10 : null,
     },
+    byShippingMode,
     expensesByCategory: [...expensesByCategory.entries()].map(([id, amountIdr]) => ({ id, label: labels.get(id) ?? id, amountIdr })),
     balances: { customerAdvancesIdr: advances, creditOwedIdr: creditOwed },
     orders: orders.sort((a, b) => (a.deliveredAt < b.deliveredAt ? -1 : 1)),
