@@ -238,6 +238,8 @@ export const quotationInputSchema = z.object({
       dimensions: dims.nullable().default(null),
       source: z.enum(['ai', 'manual', 'ai_edited']).default('manual'),
       aiEstimateId: z.string().max(64).nullable().default(null),
+      /** Offer Hemat (repack) next to Langsung, when Hemat is switched on in cargo settings. */
+      allowHemat: z.boolean().default(true),
     })
     .nullable()
     .default(null),
@@ -253,6 +255,10 @@ export const quotationInputSchema = z.object({
   customerMessage: optionalText(1000),
 });
 export type QuotationInput = z.input<typeof quotationInputSchema>;
+
+export const quotationAcceptSchema = z.object({
+  shippingMode: z.enum(['hemat', 'langsung']).default('langsung'),
+});
 
 export const quotationRejectSchema = z.object({
   reason: optionalText(500),

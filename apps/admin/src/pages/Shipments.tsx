@@ -9,7 +9,7 @@ interface Shipment {
   id: string;
   code: string;
   status: ShipmentStatus;
-  orders: { orderId: string; orderNo: string; customerName: string; chargeableKg: number }[];
+  orders: { orderId: string; orderNo: string; customerName: string; chargeableKg: number; shippingMode?: 'hemat' | 'langsung' }[];
   totalChargeableKg: number;
   partnerRef: string;
   note: string;
@@ -120,6 +120,7 @@ function ShipmentCard({ s, onChange }: { s: Shipment; onChange: () => Promise<vo
           <li key={o.orderId} className="flex items-center justify-between gap-2 py-1.5">
             <span>
               <Link to={`/orders/${o.orderId}`} className="font-medium text-brand-700">{o.orderNo}</Link> · {o.customerName} · {o.chargeableKg} kg
+              {o.shippingMode === 'hemat' && <span className="ml-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Hemat</span>}
             </span>
             {canWrite && s.status === 'preparing' && (
               <Button size="sm" variant="ghost" loading={busy === o.orderId} onClick={() => act(o.orderId, () => api(`/admin/shipments/${s.id}/orders/${o.orderId}`, { method: 'DELETE' }))}>
@@ -135,7 +136,7 @@ function ShipmentCard({ s, onChange }: { s: Shipment; onChange: () => Promise<vo
             <option value="">{candidates.length ? 'Pilih order Siap Dikirim…' : 'Tidak ada order Siap Dikirim'}</option>
             {candidates.map((o) => (
               <option key={o.id} value={o.id}>
-                {o.orderNo} · {o.customerName} · {o.cargoActual?.chargeableKg ?? '?'} kg
+                {o.orderNo} · {o.customerName} · {o.cargoActual?.chargeableKg ?? '?'} kg{o.shippingMode === 'hemat' ? ' · Hemat' : ''}
               </option>
             ))}
           </Select>

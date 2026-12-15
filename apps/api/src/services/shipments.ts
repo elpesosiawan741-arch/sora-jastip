@@ -64,7 +64,7 @@ export async function addOrderToShipment(actor: AuthUser, shipmentId: string, or
     const kg = (order.cargoActual?.chargeableKg as number | undefined) ?? 0;
     tx.update(ref, {
       orderIds: FieldValue.arrayUnion(orderId),
-      orders: FieldValue.arrayUnion({ orderId, orderNo: order.orderNo, customerName: order.customerName, chargeableKg: kg }),
+      orders: FieldValue.arrayUnion({ orderId, orderNo: order.orderNo, customerName: order.customerName, chargeableKg: kg, shippingMode: order.shippingMode ?? 'langsung' }),
       totalChargeableKg: Math.round(((s.totalChargeableKg as number) + kg) * 1000) / 1000,
     });
     tx.update(orderRef, { shipmentId, shipmentCode: s.code, updatedAt: FieldValue.serverTimestamp() });

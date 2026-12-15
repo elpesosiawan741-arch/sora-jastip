@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
-import { createOrderSchema, extraChargeDecisionSchema, paymentSubmitSchema, quotationRejectSchema } from '@sora/shared';
+import { createOrderSchema, extraChargeDecisionSchema, paymentSubmitSchema, quotationAcceptSchema, quotationRejectSchema } from '@sora/shared';
 import { z } from 'zod';
 import { parse } from '../http';
 import { requireUser } from '../middleware/auth';
@@ -40,7 +40,8 @@ ordersRouter.post('/:id/cancel', async (req, res) => {
 
 ordersRouter.post('/:id/quotations/:quotationId/accept', async (req, res) => {
   const user = requireUser(req);
-  res.json(await decideQuotation(user, req.params.id as string, req.params.quotationId as string, 'accept'));
+  const { shippingMode } = parse(quotationAcceptSchema, req.body ?? {});
+  res.json(await decideQuotation(user, req.params.id as string, req.params.quotationId as string, 'accept', '', shippingMode));
 });
 
 ordersRouter.post('/:id/quotations/:quotationId/reject', async (req, res) => {
