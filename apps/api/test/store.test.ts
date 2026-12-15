@@ -141,6 +141,30 @@ describe('admin catalog', () => {
     expect(r.body.problems).toEqual([]);
   });
 
+  it('saving the whole edit form right after an import keeps the imported photos', async () => {
+    const p = (await request(app).get(`/api/v1/admin/products/${productId}`).set(bearer(orderAdmin)).expect(200)).body;
+    const { name, description, shopCategory, category, storeName, sourceUrl, sourceType, domesticShippingJpy, imagePaths, adminNotes, featured } = p;
+    const variants = p.variants.map((v: Record<string, unknown>) => ({ id: v.id, label: v.label, priceJpy: v.priceJpy, weightKg: v.weightKg, lengthCm: v.lengthCm, widthCm: v.widthCm, heightCm: v.heightCm, stock: v.stock }));
+    const r = await request(app)
+      .patch(`/api/v1/admin/products/${productId}`)
+      .set(bearer(orderAdmin))
+      .send({ name, description, shopCategory, category, storeName, sourceUrl, sourceType, domesticShippingJpy, imagePaths: [...imagePaths].reverse(), variants, adminNotes, featured });
+    expect(r.body.error?.message).toBeUndefined();
+    expect(r.status).toBe(200);
+  });
+
+  it('photos already on a product stay valid even when they sit in another folder', async () => {
+    const legacy = `products/legacyfolder1/old.jpg`;
+    const { db } = await import('../src/firebase');
+    const original = (await db().collection('products').doc(productId).get()).data()!.imagePaths;
+    await db().collection('products').doc(productId).update({ imagePaths: [legacy] });
+    const r = await request(app).patch(`/api/v1/admin/products/${productId}`).set(bearer(orderAdmin)).send({ imagePaths: [legacy] });
+    expect(r.status).toBe(200);
+    const other = await request(app).patch(`/api/v1/admin/products/${productId}`).set(bearer(orderAdmin)).send({ imagePaths: [legacy, 'products/legacyfolder1/new.jpg'] }).expect(400);
+    expect(other.body.error.message).toContain('products/legacyfolder1/new.jpg');
+    await db().collection('products').doc(productId).update({ imagePaths: original });
+  });
+
   it('a page that cannot be read still gives a draft to finish by hand', async () => {
     const r = await request(app).post('/api/v1/admin/products/import').set(bearer(orderAdmin)).send({ url: 'https://item.rakuten.co.jp/broken/1/' }).expect(201);
     expect(r.body.importNotes[0]).toContain('tidak bisa diambil');
