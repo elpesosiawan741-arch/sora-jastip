@@ -38,8 +38,8 @@ storeRouter.get('/products/:slug', async (req, res) => {
 });
 
 storeRouter.post('/quote', quoteLimiter, async (req, res) => {
-  const { items } = parse(storeCartSchema, req.body);
-  res.json(await quoteCart(items));
+  const { items, shippingMode } = parse(storeCartSchema, req.body);
+  res.json(await quoteCart(items, shippingMode));
 });
 
 storeRouter.post('/checkout', authenticate, checkoutLimiter, async (req, res) => {

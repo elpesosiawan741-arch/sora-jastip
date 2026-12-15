@@ -118,7 +118,17 @@ export function StoreProductPage() {
                 {p.storeName && ` · dibeli dari ${p.storeName}`}
               </p>
               <h1 className="mt-2 text-2xl font-bold leading-snug tracking-tight text-ink-900 sm:text-3xl">{p.name}</h1>
-              <p className="mt-4 text-3xl font-extrabold text-brand-800">{formatIdr(variant.priceIdr)}</p>
+              {variant.hematPriceIdr != null && p.hemat ? (
+                <div className="mt-4">
+                  <p className="text-3xl font-extrabold text-brand-800">{formatIdr(variant.hematPriceIdr)}</p>
+                  <p className="mt-1 text-sm text-ink-700">
+                    Kirim <strong>Hemat</strong>, {p.hemat.etaText}. Kirim <strong>Langsung</strong>
+                    {p.langsungEtaText ? `, ${p.langsungEtaText}` : ''}: {formatIdr(variant.priceIdr)}.
+                  </p>
+                </div>
+              ) : (
+                <p className="mt-4 text-3xl font-extrabold text-brand-800">{formatIdr(variant.priceIdr)}</p>
+              )}
               <p className="mt-1 text-sm text-ink-600">Sudah termasuk harga barang, jasa titip, dan ongkir kargo ke Indonesia.</p>
 
               {p.optionNames.length > 0 && p.variants.length > 1 && (
@@ -192,6 +202,12 @@ export function StoreProductPage() {
 
               <div className="mt-6 rounded-2xl bg-ink-50 p-4 text-sm leading-relaxed text-ink-700">
                 <p>
+                  {p.hemat && (
+                    <>
+                      <strong>Hemat atau Langsung:</strong> dengan Hemat, barang dikeluarkan dari kardus toko dan dikemas ulang dengan rapat, jadi ongkir dihitung dari
+                      berat asli ({p.hemat.weightRule}). Langsung dikirim apa adanya dan lebih cepat. Pilih cara kirim di keranjang.{' '}
+                    </>
+                  )}
                   <strong>Tentang ongkir:</strong> ongkir kargo dihitung {formatIdr(p.cargoTariffPerKg)}/kg dari total berat pesanan
                   {p.weightRule && `, ${p.weightRule}`}. Harga di atas memakai berat barang ini ({variant.billableKg.toLocaleString('id-ID')} kg
                   {variant.billableKg > variant.weightKg && ', berat volume karena kemasannya besar'}); bila

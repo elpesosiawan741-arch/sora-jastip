@@ -35,6 +35,7 @@ interface Form {
   variants: Variant[];
   adminNotes: string;
   featured: boolean;
+  allowHemat: boolean;
 }
 
 function toForm(p: AdminProduct): Form {
@@ -52,6 +53,7 @@ function toForm(p: AdminProduct): Form {
     variants: p.variants.map((v) => ({ ...v, options: [...(v.options ?? [])], imagePaths: [...(v.imagePaths ?? [])] })),
     adminNotes: p.adminNotes,
     featured: p.featured,
+    allowHemat: !!p.allowHemat,
   };
 }
 
@@ -325,6 +327,16 @@ export function ProductEditPage() {
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={form.featured} onChange={(e) => set('featured', e.target.checked)} disabled={!canWrite} />
               Tampilkan di "Produk pilihan" halaman depan
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5" checked={form.allowHemat} onChange={(e) => set('allowHemat', e.target.checked)} disabled={!canWrite} />
+              <span>
+                Bisa dikirim <strong>Hemat</strong> (repack)
+                <span className="block text-xs text-ink-500">
+                  Centang untuk barang yang boleh dikeluarkan dari kardus dan dikemas pipih, misalnya tas atau jam tanpa box. Jangan centang untuk figure atau barang yang
+                  kardusnya harus utuh.
+                </span>
+              </span>
             </label>
           </Card>
 

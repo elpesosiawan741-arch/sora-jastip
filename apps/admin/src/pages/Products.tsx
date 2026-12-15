@@ -45,6 +45,7 @@ export interface AdminProduct {
   optionNames: string[];
   adminNotes: string;
   featured: boolean;
+  allowHemat?: boolean;
   status: ProductListingStatus;
   fieldSources: Record<string, 'marketplace' | 'ai' | 'manual' | undefined>;
   ai: { prohibitedRisk: 'none' | 'check' | 'likely'; prohibitedNote: string; confidence: string; notes: string; model: string } | null;

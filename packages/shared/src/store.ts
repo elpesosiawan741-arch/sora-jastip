@@ -3,7 +3,7 @@
  * with the same pricing engine as quotations. Pure code only; the API owns all writes.
  */
 import { z } from 'zod';
-import { priceProductLine, quotationRate, roundUpTo, volumetricWeight, type CargoSettings, type Dimensions, type PricingSettings } from './pricing';
+import { priceProductLine, quotationRate, roundUpTo, volumetricWeight, type CargoSettings, type Dimensions, type PricingSettings, type ShippingMode } from './pricing';
 import { buildQuotation, type QuoteInput, type QuoteResult } from './quotation';
 import { optionalText, text } from './schemas';
 import type { PaymentPolicy } from './schemas';
@@ -168,6 +168,8 @@ export const productUpdateSchema = z
       .refine((vs) => new Set(vs.map((v) => v.id)).size === vs.length, 'ID varian tidak boleh sama'),
     adminNotes: optionalText(2000),
     featured: z.boolean(),
+    /** Can be unboxed and repacked flat (bags, watches without a box): offered with Hemat shipping. */
+    allowHemat: z.boolean(),
   })
   // no defaults above: .partial() would otherwise fill them in and overwrite fields the form did not send
   .partial()
@@ -240,6 +242,7 @@ export type CartLine = z.output<typeof cartLineSchema>;
 
 export const storeCartSchema = z.object({
   items: z.array(cartLineSchema).min(1, 'Keranjang kosong').max(30, 'Maksimal 30 barang per pesanan'),
+  shippingMode: z.enum(['hemat', 'langsung']).default('langsung'),
 });
 
 export const storeCheckoutSchema = storeCartSchema.extend({
@@ -266,8 +269,16 @@ export function variantDimensions(v: Pick<StorePriceInput, 'lengthCm' | 'widthCm
   return { lengthCm, widthCm, heightCm };
 }
 
-/** Weight cargo is charged on for one unit: the larger of actual and volumetric weight (not rounded). */
-export function storeBillableKg(v: Pick<StorePriceInput, 'weightKg' | 'lengthCm' | 'widthCm' | 'heightCm'>, cargo: Pick<CargoSettings, 'volumetricDivisor'>): number {
+/**
+ * Weight cargo is charged on for one unit (not rounded). Langsung: the larger of actual and volumetric weight.
+ * Hemat: actual weight only (repacked; packing allowance and minimum are settled per order in the cart).
+ */
+export function storeBillableKg(
+  v: Pick<StorePriceInput, 'weightKg' | 'lengthCm' | 'widthCm' | 'heightCm'>,
+  cargo: Pick<CargoSettings, 'volumetricDivisor'>,
+  mode: ShippingMode = 'langsung',
+): number {
+  if (mode === 'hemat') return v.weightKg;
   const d = variantDimensions(v);
   const vol = d && cargo.volumetricDivisor > 0 ? volumetricWeight(d, cargo.volumetricDivisor) : 0;
   return Math.round(Math.max(v.weightKg, vol) * 1000) / 1000;
@@ -278,10 +289,10 @@ export function storeBillableKg(v: Pick<StorePriceInput, 'weightKg' | 'lengthCm'
  * + cargo for its own weight (the larger of actual and volumetric), rounded like quotations. Cargo rounding to whole kg and the per-order minimum
  * are settled in the cart (storeQuote), where they are shown as their own line.
  */
-export function storeUnitPrice(p: StorePriceInput, pricing: PricingSettings, cargo: CargoSettings): number {
+export function storeUnitPrice(p: StorePriceInput, pricing: PricingSettings, cargo: CargoSettings, mode: ShippingMode = 'langsung'): number {
   const line = priceProductLine({ priceJpy: p.priceJpy, quantity: 1, category: p.category || null }, pricing);
   const domestic = Math.ceil(p.domesticShippingJpy * quotationRate(pricing));
-  const cargoIdr = Math.ceil(storeBillableKg(p, cargo) * cargo.customerTariffPerKg);
+  const cargoIdr = Math.ceil(storeBillableKg(p, cargo, mode) * cargo.customerTariffPerKg);
   return roundUpTo(line.totalIdr + domestic + cargoIdr, pricing.roundingIdr);
 }
 
@@ -296,10 +307,12 @@ export interface StoreQuote {
   quote: QuoteResult;
   /** Sum of the product-page prices × quantity. */
   listedTotalIdr: number;
-  /** quote total − listed total: cargo rounded up to whole kg / per-order minimum, plus rounding. */
+  /** quote total − listed total − repack fee: cargo rounding, per-order minimum, Hemat packing allowance, price rounding. */
   cargoAdjustmentIdr: number;
-  /** Sum of billable weight per unit (max of actual and volumetric) × quantity, before rounding to whole kg. */
+  /** Sum of billable weight per unit × quantity, before rounding (Hemat: actual weight, no packing allowance). */
   totalWeightKg: number;
+  /** Hemat repack fee for the order; 0 for Langsung. */
+  repackFeeIdr: number;
 }
 
 /** Builds the order's quotation from cart lines with the regular quotation engine. */
@@ -308,9 +321,10 @@ export function storeQuote(
   pricing: PricingSettings,
   cargo: CargoSettings,
   policy: PaymentPolicy,
+  mode: ShippingMode = 'langsung',
 ): StoreQuote {
   if (lines.length === 0) throw new Error('Keranjang kosong');
-  const totalWeightKg = Math.round(lines.reduce((s, l) => s + storeBillableKg(l, cargo) * l.quantity, 0) * 1000) / 1000;
+  const totalWeightKg = Math.round(lines.reduce((s, l) => s + storeBillableKg(l, cargo, mode) * l.quantity, 0) * 1000) / 1000;
   const domesticJpy = lines.reduce((s, l) => s + l.domesticShippingJpy * l.quantity, 0);
   const input: QuoteInput = {
     items: lines.map((l, i) => ({
@@ -322,14 +336,15 @@ export function storeQuote(
       category: l.category || null,
     })),
     extras: domesticJpy > 0 ? [{ label: 'Ongkir domestik Jepang', amountJpy: domesticJpy }] : [],
-    cargo: { estimatedWeightKg: totalWeightKg, dimensions: null },
+    cargo: { estimatedWeightKg: totalWeightKg, dimensions: null, mode },
     serviceChargeIdr: 0,
     serviceChargeLabel: '',
     adjustment: null,
   };
   const quote = buildQuotation(input, pricing, cargo, policy);
-  const listedTotalIdr = lines.reduce((s, l) => s + storeUnitPrice(l, pricing, cargo) * l.quantity, 0);
-  return { quote, listedTotalIdr, cargoAdjustmentIdr: quote.totals.totalIdr - listedTotalIdr, totalWeightKg };
+  const listedTotalIdr = lines.reduce((s, l) => s + storeUnitPrice(l, pricing, cargo, mode) * l.quantity, 0);
+  const repackFeeIdr = quote.cargo?.repackFeeIdr ?? 0;
+  return { quote, listedTotalIdr, cargoAdjustmentIdr: quote.totals.totalIdr - listedTotalIdr - repackFeeIdr, totalWeightKg, repackFeeIdr };
 }
 
 /** URL-safe slug from a product name plus a short unique suffix. */
@@ -354,6 +369,8 @@ export interface StoreProductCard {
   storeName: string;
   imagePath: string | null;
   fromPriceIdr: number;
+  /** Lowest Hemat price when the product can ship Hemat and Hemat is on; else null. */
+  fromHematPriceIdr: number | null;
   /** Number of variants, so the card can say "5 pilihan". */
   variantCount: number;
   soldOut: boolean;
@@ -368,6 +385,8 @@ export interface StoreVariantView {
   /** This variant's own photos; empty = use the product photos. */
   imagePaths: string[];
   priceIdr: number;
+  /** Price with Hemat shipping (actual weight); null when not offered. */
+  hematPriceIdr: number | null;
   weightKg: number;
   /** Weight cargo is charged on per unit: the larger of actual and volumetric. */
   billableKg: number;
@@ -376,7 +395,7 @@ export interface StoreVariantView {
   stockLeft: number | null;
 }
 
-export interface StoreProductDetail extends Omit<StoreProductCard, 'imagePath' | 'fromPriceIdr' | 'variantCount'> {
+export interface StoreProductDetail extends Omit<StoreProductCard, 'imagePath' | 'fromPriceIdr' | 'fromHematPriceIdr' | 'variantCount'> {
   description: string;
   imagePaths: string[];
   /** Option group names ("Warna", "Ukuran"); empty when variants are a simple list. */
@@ -386,6 +405,9 @@ export interface StoreProductDetail extends Omit<StoreProductCard, 'imagePath' |
   minChargeableKg: number;
   /** Customer-facing rounding rule, from describeWeightRule(). Missing from an older API. */
   weightRule?: string;
+  /** Hemat terms when this product can ship Hemat; null otherwise. */
+  hemat?: { etaText: string; weightRule: string } | null;
+  langsungEtaText?: string;
 }
 
 export interface StoreQuoteView {
@@ -396,6 +418,13 @@ export interface StoreQuoteView {
   cargoAdjustmentIdr: number;
   /** Customer-facing rounding rule, from describeWeightRule(). Missing from an older API. */
   weightRule?: string;
+  /** Mode this breakdown is for. */
+  shippingMode?: ShippingMode;
+  repackFeeIdr?: number;
+  /** Totals for each shipping mode, so the cart can show both; hemat null when not offered. */
+  options?: { langsung: { totalIdr: number; etaText: string }; hemat: { totalIdr: number; etaText: string } | null };
+  /** Names of cart products that cannot ship Hemat (Hemat is on but blocked by these). */
+  hematBlockedBy?: string[];
   totalIdr: number;
   problems: { productId: string; variantId: string; message: string }[];
 }

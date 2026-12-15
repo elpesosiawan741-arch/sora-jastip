@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Alert, Button, Field, Spinner, TextArea, api, buttonClass, errorMessage, publicStorageUrl, useAuth } from '@sora/client';
-import { formatIdr, type StoreQuoteView } from '@sora/shared';
+import { Alert, Button, Field, Spinner, TextArea, api, buttonClass, cx, errorMessage, publicStorageUrl, useAuth } from '@sora/client';
+import { formatIdr, type ShippingMode, type StoreQuoteView } from '@sora/shared';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { cart, MAX_QTY, useCart } from '../store/cart';
@@ -17,6 +17,9 @@ export function CartPage() {
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Hemat is asked for first; the API falls back to Langsung when the cart cannot ship Hemat.
+  const [mode, setMode] = useState<ShippingMode>('hemat');
+  const cartBody = () => ({ items: items.map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity })), shippingMode: mode });
 
   const key = JSON.stringify(items.map((i) => [i.productId, i.variantId, i.quantity]));
   useEffect(() => {
@@ -27,14 +30,14 @@ export function CartPage() {
     }
     let alive = true;
     setQuoteError(null);
-    api<StoreQuoteView>('/store/quote', { auth: false, body: { items: items.map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity })) } })
+    api<StoreQuoteView>('/store/quote', { auth: false, body: cartBody() })
       .then((q) => alive && setQuote(q))
       .catch((e) => alive && setQuoteError(errorMessage(e)));
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, mode]);
 
   const problem = (productId: string, variantId: string) => quote?.problems.find((p) => p.productId === productId && p.variantId === variantId)?.message;
   const linePrice = (productId: string, variantId: string) => quote?.lines.find((l) => l.productId === productId && l.variantId === variantId);
@@ -56,6 +59,7 @@ export function CartPage() {
       const r = await api<{ id: string }>('/store/checkout', {
         body: {
           items: items.map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity })),
+          shippingMode: quote.shippingMode ?? 'langsung',
           customerNotes: notes,
           expectedTotalIdr: quote.totalIdr,
         },
@@ -65,7 +69,7 @@ export function CartPage() {
     } catch (e) {
       setError(errorMessage(e));
       // prices or stock changed: refresh the summary
-      api<StoreQuoteView>('/store/quote', { auth: false, body: { items: items.map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity })) } })
+      api<StoreQuoteView>('/store/quote', { auth: false, body: cartBody() })
         .then(setQuote)
         .catch(() => undefined);
     } finally {
@@ -132,6 +136,41 @@ export function CartPage() {
                     <Spinner className="h-6 w-6 text-brand-700" />
                   </div>
                 )}
+                {quote?.options?.hemat && (
+                  <fieldset className="mt-3">
+                    <legend className="text-sm font-medium text-ink-800">Cara kirim</legend>
+                    <div className="mt-2 grid grid-cols-2 gap-2">
+                      {(['hemat', 'langsung'] as const).map((m) => {
+                        const o = quote.options![m]!;
+                        const on = (quote.shippingMode ?? 'langsung') === m;
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => setMode(m)}
+                            className={cx('rounded-xl px-3 py-2 text-left ring-1', on ? 'bg-white ring-2 ring-brand-600' : 'bg-white/60 ring-ink-200 hover:ring-ink-300')}
+                          >
+                            <span className="block text-sm font-semibold text-ink-900">{m === 'hemat' ? 'Hemat' : 'Langsung'}</span>
+                            <span className="block text-xs text-ink-600">{o.etaText}</span>
+                            <span className="mt-1 block text-sm font-bold text-ink-900">{formatIdr(o.totalIdr)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-ink-600">
+                      {quote.shippingMode === 'hemat'
+                        ? 'Hemat: barang dikeluarkan dari kardus toko dan dikemas ulang dengan rapat, ongkir dari berat asli termasuk bahan packing.'
+                        : 'Langsung: dikirim apa adanya dengan kardus toko, lebih cepat, ongkir memakai berat volume bila kardusnya besar.'}
+                    </p>
+                  </fieldset>
+                )}
+                {quote && !quote.options?.hemat && (quote.hematBlockedBy?.length ?? 0) > 0 && (
+                  <p className="mt-3 rounded-lg bg-white px-3 py-2 text-xs leading-relaxed text-ink-600 ring-1 ring-ink-100">
+                    Pengiriman Hemat tidak tersedia karena {quote.hematBlockedBy!.join(', ')} harus dikirim dengan kardus aslinya. Pesan terpisah untuk mendapatkan harga Hemat
+                    bagi barang lainnya.
+                  </p>
+                )}
                 {quote && (
                   <dl className="mt-3 space-y-2 text-sm">
                     <div className="flex justify-between gap-3">
@@ -148,6 +187,12 @@ export function CartPage() {
                           </span>
                         </dt>
                         <dd className="font-medium">{formatIdr(quote.cargoAdjustmentIdr)}</dd>
+                      </div>
+                    )}
+                    {!!quote.repackFeeIdr && (
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-ink-600">Biaya repack</dt>
+                        <dd className="font-medium">{formatIdr(quote.repackFeeIdr)}</dd>
                       </div>
                     )}
                     <div className="flex justify-between gap-3 border-t border-ink-200 pt-2 text-base">
