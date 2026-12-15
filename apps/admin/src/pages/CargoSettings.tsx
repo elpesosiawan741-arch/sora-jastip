@@ -60,7 +60,7 @@ export function CargoSettingsPage() {
               <option value="none">Tanpa pembulatan</option>
             </Select>
           </Field>
-          <Field label="Langkah pembulatan (kg)" hint="1 = kg bulat berikutnya, 0,5 = setengah kg">
+          <Field label="Langkah pembulatan Langsung (kg)" hint="1 = kg bulat berikutnya, 0,5 = setengah kg">
             <NumberInput step="0.1" value={v.roundingStepKg} onChange={(n) => set('roundingStepKg', n)} />
           </Field>
           <Field label="Berat tertagih minimum Langsung (kg)" hint="Keputusan bisnis no. 6">
@@ -81,7 +81,7 @@ export function CargoSettingsPage() {
         <h2 className="font-semibold">Pengiriman Hemat (repack)</h2>
         <p className="text-sm text-ink-600">
           Barang dikeluarkan dari kardus toko dan dikemas ulang dengan rapat, lalu ikut batch. Berat tertagih = berat asli paket setelah repack (termasuk bahan
-          packing), tanpa berat volume. Langkah pembulatan dan tarif per kg sama dengan Langsung.
+          packing), tanpa berat volume. Tarif per kg sama dengan Langsung; langkah pembulatan dan minimum diatur sendiri.
         </p>
         <label className="flex items-center gap-2 text-sm font-medium">
           <input type="checkbox" className="h-4 w-4 rounded" checked={h.hematEnabled} onChange={(e) => set('hematEnabled', e.target.checked)} />
@@ -90,6 +90,9 @@ export function CargoSettingsPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Berat tertagih minimum Hemat (kg)">
             <NumberInput step="0.1" value={h.hematMinChargeableKg} onChange={(n) => set('hematMinChargeableKg', n)} />
+          </Field>
+          <Field label="Langkah pembulatan Hemat (kg)" hint="0,1 = dibulatkan ke atas per 0,1 kg">
+            <NumberInput step="0.1" value={h.hematRoundingStepKg} onChange={(n) => set('hematRoundingStepKg', n)} />
           </Field>
           <Field label="Biaya repack per pesanan (Rp)" hint={h.repackFeeIdr ? formatIdr(h.repackFeeIdr) : 'Rp0 = tidak ditagih terpisah'}>
             <NumberInput value={h.repackFeeIdr} onChange={(n) => set('repackFeeIdr', n)} />

@@ -77,9 +77,9 @@ describe('Hemat vs Langsung on custom quotations', () => {
     const q = (await db().collection('quotations').doc(quotationId).get()).data()!;
     langsungTotal = q.totals.totalIdr;
     expect(q.cargo).toMatchObject({ mode: 'langsung', chargeableKg: 3, amountIdr: 885_000, etaText: 'sekitar 2 minggu' });
-    // 0.6 kg + packing allowance 0.1 kg = 0.7 kg → 1 kg with whole-kg steps; box size ignored
-    expect(q.hematOption.cargo).toMatchObject({ mode: 'hemat', quotedWeightKg: 0.7, chargeableKg: 1, amountIdr: 295_000, repackFeeIdr: 10_000, etaText: '4–6 minggu' });
-    expect(q.hematOption.totals.totalIdr).toBe(langsungTotal - 885_000 + 295_000 + 10_000);
+    // 0.6 kg + packing allowance 0.1 kg = 0.7 kg; Hemat rounds per 0.1 kg (Langsung per whole kg); box size ignored
+    expect(q.hematOption.cargo).toMatchObject({ mode: 'hemat', quotedWeightKg: 0.7, chargeableKg: 0.7, amountIdr: 206_500, repackFeeIdr: 10_000, etaText: '4–6 minggu' });
+    expect(q.hematOption.totals.totalIdr).toBe(langsungTotal - 885_000 + 206_500 + 10_000);
     expect(JSON.stringify(q).toLowerCase()).not.toContain('internal');
     expect((await getOrder(orderId)).dueNowIdr).toBe(langsungTotal);
   });
@@ -88,12 +88,12 @@ describe('Hemat vs Langsung on custom quotations', () => {
     await request(app).post(`/api/v1/orders/${orderId}/quotations/${quotationId}/accept`).set(bearer(customer)).send({ shippingMode: 'hemat' }).expect(200);
     const q = (await db().collection('quotations').doc(quotationId).get()).data()!;
     expect(q).toMatchObject({ status: 'accepted', shippingMode: 'hemat' });
-    expect(q.cargo.amountIdr).toBe(295_000);
+    expect(q.cargo.amountIdr).toBe(206_500);
     const o = await getOrder(orderId);
-    expect(o).toMatchObject({ status: 'awaiting_payment', shippingMode: 'hemat', dueNowIdr: langsungTotal - 580_000, totalIdr: langsungTotal - 580_000 });
+    expect(o).toMatchObject({ status: 'awaiting_payment', shippingMode: 'hemat', dueNowIdr: langsungTotal - 668_500, totalIdr: langsungTotal - 668_500 });
     const internal = (await db().collection('quotationInternals').doc(quotationId).get()).data()!;
     expect(internal.shippingMode).toBe('hemat');
-    expect(internal.internal.cargoInternalCostIdr).toBe(230_000);
+    expect(internal.internal.cargoInternalCostIdr).toBe(161_000);
   });
 
   it('weighing a Hemat parcel uses scale weight only, even with box dimensions', async () => {
@@ -104,9 +104,9 @@ describe('Hemat vs Langsung on custom quotations', () => {
     const r = await request(app)
       .post(`/api/v1/admin/orders/${orderId}/weigh`)
       .set(bearer(cargoAdmin))
-      .send({ weightKg: 0.8, dimensions: { lengthCm: 35, widthCm: 25, heightCm: 15 } })
+      .send({ weightKg: 0.65, dimensions: { lengthCm: 35, widthCm: 25, heightCm: 15 } })
       .expect(200);
-    expect(r.body).toMatchObject({ chargeableKg: 1, amountIdr: 295_000, quotedIdr: 295_000, outcome: 'within_tolerance' });
+    expect(r.body).toMatchObject({ chargeableKg: 0.7, amountIdr: 206_500, quotedIdr: 206_500, outcome: 'within_tolerance' });
   });
 
   it('accepting without a choice stays Langsung', async () => {

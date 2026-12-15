@@ -175,6 +175,7 @@ export const cargoSettingsSchema = z.object({
   underchargePolicy: z.enum(['keep_quote', 'credit_difference']).default('keep_quote'),
   hematEnabled: z.boolean().default(false),
   hematMinChargeableKg: z.coerce.number().min(0).max(1000).default(0.5),
+  hematRoundingStepKg: z.coerce.number().positive().max(10).default(0.1),
   hematPackingAllowancePercent: z.coerce.number().min(0).max(100).default(10),
   hematPackingAllowanceMinKg: z.coerce.number().min(0).max(10).default(0.1),
   repackFeeIdr: z.coerce.number().int().min(0).max(10_000_000).default(0),

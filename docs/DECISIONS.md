@@ -7,7 +7,7 @@
 | 3 | Ongkir domestik Jepang dan pajak konsumsi Jepang | Baris terpisah di penawaran | 2026-12-09 |
 | 4 | Bea masuk, PPN, PPh impor | Termasuk dalam tarif kargo per kg (all-in), karena tarif mitra juga all-in | 2026-12-09 |
 | 5 | Berat dan ukuran estimasi di penawaran | Diprediksi dengan AI dari data produk, lalu dicek admin sebelum penawaran dikirim. Toleransi 5% diukur dari ongkos kargo pelanggan (dikonfirmasi, lihat baris T). | 2026-12-09 |
-| 6 | Berat minimum dan cara timbang | Tiap order dikemas dan ditimbang sendiri. Berat tertagih dibulatkan ke atas per 0,1 kg, minimum 1 kg per order (diubah 2026-12-15 dari per 1 kg; minimum 0,5 kg hanya untuk pengiriman Hemat yang akan datang) | 2026-12-15 |
+| 6 | Berat minimum dan cara timbang | Tiap order dikemas dan ditimbang sendiri. Langsung (tanpa repack): dibulatkan ke atas per 1 kg, minimum 1 kg per order. Hemat (repack): per 0,1 kg, minimum 0,5 kg (2026-12-15) | 2026-12-15 |
 | 13 | Barang bermasalah saat inspeksi | Admin kirim foto lewat WhatsApp, pelanggan pilih kirim apa adanya / retur ke toko / refund, admin mencatat di order | 2026-12-09 |
 | 7 | Ongkir kurir lokal Indonesia | Dibayar langsung oleh pelanggan atau COD; tidak ditagih lewat sistem, hanya kurir dan resi yang dicatat | 2026-12-09 |
 | F | Foto gudang | Ditampilkan ke pelanggan, kecuali ditandai internal oleh admin | 2026-12-09 |
