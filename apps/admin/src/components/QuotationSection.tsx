@@ -231,7 +231,14 @@ function QuotationBuilder({ order, onDone }: { order: OrderDoc & { id: string };
   const [busy, setBusy] = useState<'preview' | 'send' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const source = !ai ? 'manual' : Number(weight) === ai.package.totalWeightKg && Number(dims.lengthCm) === ai.package.lengthCm ? 'ai' : 'ai_edited';
+  const source = !ai
+    ? 'manual'
+    : Number(weight) === ai.package.totalWeightKg &&
+        Number(dims.lengthCm) === ai.package.lengthCm &&
+        Number(dims.widthCm) === ai.package.widthCm &&
+        Number(dims.heightCm) === ai.package.heightCm
+      ? 'ai'
+      : 'ai_edited';
   const hasDims = dims.lengthCm && dims.widthCm && dims.heightCm;
 
   function body() {

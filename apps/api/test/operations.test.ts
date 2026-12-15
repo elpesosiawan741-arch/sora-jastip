@@ -147,6 +147,21 @@ describe('weighing and the cargo difference', () => {
     await status('ready_for_shipping').expect(409);
   });
 
+  it('weight accuracy report compares the quoted weight with the weighed one', async () => {
+    await request(app).get('/api/v1/admin/reports/weight-accuracy').set(bearer(cargoAdmin)).expect(403);
+    const r = await request(app).get('/api/v1/admin/reports/weight-accuracy').set(bearer(finance)).expect(200);
+    const row = r.body.rows.find((x: { orderId: string }) => x.orderId === orderId);
+    expect(row).toMatchObject({ quotedChargeableKg: 2, actualChargeableKg: 4, differenceKg: 2, differencePercent: 100, flag: 'over_break_even', extraChargeIdr: 590_000 });
+    expect(r.body.summary).toMatchObject({ orders: 1, overBreakEven: 1 });
+    const from = encodeURIComponent(new Date(Date.now() + 3_600_000).toISOString());
+    const to = encodeURIComponent(new Date(Date.now() + 7_200_000).toISOString());
+    const later = await request(app).get(`/api/v1/admin/reports/weight-accuracy?from=${from}&to=${to}`).set(bearer(finance)).expect(200);
+    expect(later.body.rows).toHaveLength(0);
+    const csv = await request(app).get('/api/v1/admin/reports/weight-accuracy.csv').set(bearer(superAdmin)).expect(200);
+    expect(csv.text).toContain('Prediksi AI asli (kg)');
+    expect(csv.text).toContain('Lebih berat > titik impas');
+  });
+
   it('re-weighing within tolerance clears the pending charge', async () => {
     const r = await request(app).post(`/api/v1/admin/orders/${orderId}/weigh`).set(bearer(cargoAdmin)).send({ weightKg: 1.9 }).expect(200);
     expect(r.body.outcome).toBe('within_tolerance');
