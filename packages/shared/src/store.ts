@@ -384,8 +384,8 @@ export interface StoreProductDetail extends Omit<StoreProductCard, 'imagePath' |
   variants: StoreVariantView[];
   cargoTariffPerKg: number;
   minChargeableKg: number;
-  /** Customer-facing rounding rule, from describeWeightRule(). */
-  weightRule: string;
+  /** Customer-facing rounding rule, from describeWeightRule(). Missing from an older API. */
+  weightRule?: string;
 }
 
 export interface StoreQuoteView {
@@ -394,8 +394,8 @@ export interface StoreQuoteView {
   totalWeightKg: number;
   chargeableKg: number;
   cargoAdjustmentIdr: number;
-  /** Customer-facing rounding rule, from describeWeightRule(). */
-  weightRule: string;
+  /** Customer-facing rounding rule, from describeWeightRule(). Missing from an older API. */
+  weightRule?: string;
   totalIdr: number;
   problems: { productId: string; variantId: string; message: string }[];
 }
