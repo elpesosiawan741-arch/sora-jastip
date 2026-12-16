@@ -222,8 +222,51 @@ describe('admin catalog', () => {
     expect(r.body.fieldSources.priceJpy).toBe('marketplace');
     expect(r.body.imagePaths.length).toBeGreaterThan(0);
     expect(r.body.originalName).toContain('PlayStation 5');
+    // weight and size come from the page's details (梱包サイズ), not from the AI guess (0.3 kg, 20×15×6)
+    expect(r.body.variants[0]).toMatchObject({ weightKg: 4.5, lengthCm: 45, widthCm: 40, heightCm: 15 });
+    expect(r.body.fieldSources.weightKg).toBe('marketplace');
+    expect(r.body.fieldSources.sizeCm).toBe('marketplace');
+    expect(r.body.importNotes.join(' ')).toContain('diambil dari info produk toko');
     await request(app).post('/api/v1/admin/products/import-page').set(bearer(orderAdmin)).send({ url: 'https://evil.example/x', html: '' }).expect(400);
     await request(app).post('/api/v1/admin/products/import-page').set(bearer(japanOps)).send({ url: 'https://www.amazon.co.jp/dp/X' }).expect(403);
+  });
+
+  it('Amazon "Product Details": package size and weight are used as they are; AI runs again without overwriting them', async () => {
+    const r = await request(app)
+      .post('/api/v1/admin/products/import-page')
+      .set(bearer(orderAdmin))
+      .send({
+        url: 'https://www.amazon.co.jp/dp/B09C1M5KHT',
+        html: '<title>Amazon.co.jp: カシオ F-91W</title>',
+        name: 'CASIO F-91WS-2JH',
+        priceJpy: 1980,
+        imageUrls: ['https://m.media-amazon.com/images/I/watch.jpg'],
+        specText: 'Batteries : 1 Lithium Metal batteries required.\nPackage Dimensions \u200f : \u200e 14.71 x 5.51 x 2.39 cm; 21 g\nASIN : B09C1M5KHT',
+      })
+      .expect(201);
+    expect(r.body.variants[0]).toMatchObject({ weightKg: 0.03, lengthCm: 14.7, widthCm: 5.5, heightCm: 2.4 }); // 21 g rounded up
+    expect(r.body.fieldSources).toMatchObject({ weightKg: 'marketplace', sizeCm: 'marketplace' });
+    const again = await request(app).post(`/api/v1/admin/products/${r.body.id}/ai`).set(bearer(orderAdmin)).expect(200);
+    expect(again.body.variants[0]).toMatchObject({ weightKg: 0.03, lengthCm: 14.7 });
+    expect(again.body.fieldSources).toMatchObject({ weightKg: 'marketplace', sizeCm: 'marketplace' });
+  });
+
+  it('an item weight without packaging is a lower bound: the larger AI estimate wins and is marked AI', async () => {
+    const r = await request(app)
+      .post('/api/v1/admin/products/import-page')
+      .set(bearer(orderAdmin))
+      .send({ url: 'https://www.amazon.co.jp/dp/B0ITEMONLY1', name: 'ハンカチ', priceJpy: 500, imageUrls: [], specText: '商品の重量 : 40 g' })
+      .expect(201);
+    expect(r.body.variants[0].weightKg).toBe(0.3);
+    expect(r.body.fieldSources.weightKg).toBe('ai');
+    const heavy = await request(app)
+      .post('/api/v1/admin/products/import-page')
+      .set(bearer(orderAdmin))
+      .send({ url: 'https://www.amazon.co.jp/dp/B0ITEMONLY2', name: '鍋', priceJpy: 5000, imageUrls: [], pageText: '本体重量：1.2kg' })
+      .expect(201);
+    expect(heavy.body.variants[0].weightKg).toBe(1.2);
+    expect(heavy.body.fieldSources.weightKg).toBe('marketplace');
+    expect(heavy.body.importNotes.join(' ')).toContain('tanpa kemasan');
   });
 
   it('staff corrections are marked manual and kept when AI runs again', async () => {
@@ -422,8 +465,25 @@ describe('variants with their own photos (Amazon colour/size)', () => {
     expect(wm.imagePaths[0]).not.toBe(bm.imagePaths[0]);
     for (const p of [...bm.imagePaths, ...wm.imagePaths]) expect(p.startsWith(`products/${id}/`)).toBe(true);
     expect(r.body.importNotes.join(' ')).toContain('4 varian');
+    expect(r.body.fieldSources.weightKg).toBe('ai');
+
     expect(r.body.importNotes.join(' ')).toContain('tanpa harga');
     expect(r.body.problems).toEqual([]);
+  });
+
+  it("each Amazon variant uses its own details page; a variant without one falls back to AI", async () => {
+    const items = capture.variants.items.map((v, i) => ({ ...v, specText: i === 0 ? '梱包サイズ : 25 x 18 x 2 cm; 180 g' : i === 1 ? '梱包サイズ : 27 x 20 x 3 cm; 230 g' : '' }));
+    const r = await request(app)
+      .post('/api/v1/admin/products/import-page')
+      .set(bearer(orderAdmin))
+      .send({ ...capture, url: 'https://www.amazon.co.jp/dp/B0AAAAAAA1?th=2', variants: { ...capture.variants, items } })
+      .expect(201);
+    const [bm, bl, wm] = r.body.variants;
+    expect(bm).toMatchObject({ weightKg: 0.18, lengthCm: 25, heightCm: 2 });
+    expect(bl).toMatchObject({ weightKg: 0.23, lengthCm: 27, heightCm: 3 });
+    expect(wm).toMatchObject({ weightKg: 0.3, heightCm: 5 }); // its page could not be read: AI
+    expect(r.body.fieldSources.weightKg).toBe('ai'); // mixed: still asks for a check
+    expect(r.body.importNotes.join(' ')).toContain('Berat (2 dari 4 varian) diambil dari info produk toko');
   });
 
   it('saving the form keeps variant photos; foreign photos and incomplete options are refused', async () => {

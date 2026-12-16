@@ -55,9 +55,10 @@ From the store text and/or photos, write:
 - nameId: a short product name for Indonesian shoppers (keep brand and model names, translate the rest to Indonesian, max 80 chars).
 - descriptionId: 2-4 short sentences in Indonesian: what it is, size/contents/volume if known, who it suits. No prices, no shipping promises.
 - shopCategory: the best matching category code.
-- unitWeightKg: realistic shipping weight of ONE unit including retail packaging, in kg.
-- packageSizeCm: realistic outer size of ONE unit in its retail packaging (length, width, height in cm). Use sizes in the text when given,
-  else estimate from the photos and product type. Air cargo charges bulky light items by volume, so do not underestimate. null only if impossible.
+- unitWeightKg: realistic shipping weight of ONE unit including retail packaging, in kg. When the text states it ("Package Dimensions …; 21 g",
+  梱包重量, 商品の重量, 重量), use that figure (add packaging only to an item-only weight); else estimate.
+- packageSizeCm: realistic outer size of ONE unit in its retail packaging (length, width, height in cm). Use sizes in the text when given
+  (Package Dimensions, 梱包サイズ, 商品の寸法, サイズ), else estimate from the photos and product type. Air cargo charges bulky light items by volume, so do not underestimate. null only if impossible.
 - priceJpy: the Japanese yen price only if clearly visible in a photo (price tag) or the text, else null.
 - prohibitedRisk: whether the item may be restricted for air cargo or Indonesian import (aerosols, perfume/alcohol-based liquids,
   lithium batteries, knives, medicines, supplements needing BPOM, food with meat, plants/seeds). "none", "check" or "likely".
