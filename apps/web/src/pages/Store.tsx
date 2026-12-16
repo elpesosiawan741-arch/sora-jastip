@@ -38,7 +38,6 @@ export function ProductCard({ p }: { p: StoreProductCard }) {
       </div>
       <div className="flex flex-1 flex-col p-3 sm:p-4">
         <p className="line-clamp-2 text-sm font-medium leading-snug text-ink-900">{p.name}</p>
-        {p.storeName && <p className="mt-1 truncate text-xs text-ink-500">dari {p.storeName}</p>}
         <p className="mt-auto pt-2 text-base font-bold text-brand-800">
           {p.variantCount > 1 && <span className="mr-1 text-xs font-normal text-ink-500">mulai</span>}
           {formatIdr(p.fromHematPriceIdr ?? p.fromPriceIdr)}
@@ -62,7 +61,7 @@ export function StorePage() {
 
   const list = useMemo(() => {
     const s = search.trim().toLowerCase();
-    return (data?.products ?? []).filter((p) => (!category || p.shopCategory === category) && (!s || `${p.name} ${p.storeName}`.toLowerCase().includes(s)));
+    return (data?.products ?? []).filter((p) => (!category || p.shopCategory === category) && (!s || p.name.toLowerCase().includes(s)));
   }, [data, category, search]);
 
   return (

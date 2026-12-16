@@ -273,10 +273,14 @@ describe('admin catalog', () => {
     const raw = JSON.stringify(list.body);
     expect(raw).not.toContain('priceJpy');
     expect(raw).not.toContain('rakuten');
+    // the shop the item is bought from stays internal
+    expect(raw).not.toContain('Tokyo Banana Shop');
+    expect(card).not.toHaveProperty('storeName');
     const detail = await request(app).get(`/api/v1/store/products/${card.slug}`).expect(200);
     expect(detail.body.variants[0]).toMatchObject({ id: 'std', available: true, stockLeft: null });
     expect(JSON.stringify(detail.body)).not.toContain('priceJpy');
     expect(JSON.stringify(detail.body)).not.toContain('adminNotes');
+    expect(detail.body).not.toHaveProperty('storeName');
   });
 
   it('japan ops can read the catalog (source links) but not edit', async () => {

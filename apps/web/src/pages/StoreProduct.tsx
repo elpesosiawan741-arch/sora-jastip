@@ -115,7 +115,6 @@ export function StoreProductPage() {
             <div>
               <p className="text-sm text-ink-500">
                 {SHOP_CATEGORY_LABELS[p.shopCategory]}
-                {p.storeName && ` · dibeli dari ${p.storeName}`}
               </p>
               <h1 className="mt-2 text-2xl font-bold leading-snug tracking-tight text-ink-900 sm:text-3xl">{p.name}</h1>
               {variant.hematPriceIdr != null && p.hemat ? (

@@ -360,13 +360,12 @@ export function productSlug(name: string, id: string): string {
   return `${base || 'produk'}-${id.slice(0, 6).toLowerCase()}`;
 }
 
-/** Public catalog card / detail shapes returned by the API (no JPY, no source link, no internal notes). */
+/** Public catalog card / detail shapes returned by the API (no JPY, no source link or store name, no internal notes). */
 export interface StoreProductCard {
   id: string;
   slug: string;
   name: string;
   shopCategory: ShopCategory;
-  storeName: string;
   imagePath: string | null;
   fromPriceIdr: number;
   /** Lowest Hemat price when the product can ship Hemat and Hemat is on; else null. */
