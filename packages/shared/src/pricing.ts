@@ -24,6 +24,8 @@ export type TierBasis = 'line' | 'unit';
 export interface PricingSettings {
   referenceRate: number;
   rateBuffer: number;
+  /** 'auto' (also when missing): the API updates referenceRate daily. 'manual': admin sets it. */
+  rateMode?: 'auto' | 'manual';
   quotationValidityHours: number;
   tiers: MarkupTier[];
   minMarkupIdr: number;
@@ -110,6 +112,11 @@ export type UnderchargePolicy = 'keep_quote' | 'credit_difference';
 
 export function quotationRate(s: Pick<PricingSettings, 'referenceRate' | 'rateBuffer'>): number {
   return s.referenceRate + s.rateBuffer;
+}
+
+/** Settings saved before the auto/manual switch existed count as automatic. */
+export function isAutoRate(s: Pick<PricingSettings, 'rateMode'>): boolean {
+  return s.rateMode !== 'manual';
 }
 
 export function roundUpTo(amount: number, step: number): number {

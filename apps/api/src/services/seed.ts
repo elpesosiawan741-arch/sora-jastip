@@ -13,6 +13,7 @@ const INITIAL = {
   pricing: pricingSettingsSchema.parse({
     referenceRate: 110,
     rateBuffer: 2,
+    rateMode: 'auto', // updated daily from Frankfurter (ECB), fallback open.er-api.com
     quotationValidityHours: 24,
     tiers: [
       { minIdr: 0, markupPercent: 20 },

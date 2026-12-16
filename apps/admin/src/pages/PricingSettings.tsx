@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Field, Input, PageLoader, Select, useAuth } from '@sora/client';
-import { formatIdr, hasPermission, quotationRate, type PricingSettings } from '@sora/shared';
+import { Alert, Button, Card, Field, Input, PageLoader, Select, api, errorMessage, useAuth } from '@sora/client';
+import { formatDateTime, formatIdr, hasPermission, isAutoRate, quotationRate, type PricingSettings } from '@sora/shared';
 import { NumberInput, SettingsShell } from '../components/SettingsShell';
 import { useApi } from '../useApi';
 
 export function PricingSettingsPage() {
   const { role } = useAuth();
   const res = useApi<{ value: PricingSettings; version: number; updatedAt: string | null }>('/admin/settings/pricing');
+  const fx = useApi<FxStatus>('/admin/settings/pricing/fx');
   const [v, setV] = useState<PricingSettings | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshMsg, setRefreshMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   useEffect(() => {
     if (res.data) setV(structuredClone(res.data.value));
   }, [res.data]);
@@ -18,6 +21,31 @@ export function PricingSettingsPage() {
 
   const set = <K extends keyof PricingSettings>(k: K, val: PricingSettings[K]) => setV({ ...v, [k]: val });
   const sortedTiers = v.tiers.map((t, i) => ({ ...t, i }));
+  const auto = isAutoRate(v);
+  const savedAuto = res.data ? isAutoRate(res.data.value) : false;
+  const canEdit = hasPermission(role, 'pricing.edit');
+
+  async function refreshNow() {
+    setRefreshing(true);
+    setRefreshMsg(null);
+    try {
+      const r = await api<{ result: { status: string; reason?: string } }>('/admin/settings/pricing/fx/refresh', { method: 'POST' });
+      const s = r.result.status;
+      setRefreshMsg(
+        s === 'updated'
+          ? { tone: 'success', text: 'Kurs acuan diperbarui sebagai versi baru.' }
+          : s === 'unchanged'
+            ? { tone: 'success', text: 'Kurs pasar sama dengan kurs acuan sekarang, tidak ada perubahan.' }
+            : { tone: 'error', text: r.result.reason ?? 'Gagal mengambil kurs.' },
+      );
+      res.reload();
+      fx.reload();
+    } catch (e) {
+      setRefreshMsg({ tone: 'error', text: errorMessage(e) });
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   return (
     <SettingsShell
@@ -26,15 +54,21 @@ export function PricingSettingsPage() {
       kind="pricing"
       version={res.data?.version}
       updatedAt={res.data?.updatedAt}
-      canEdit={hasPermission(role, 'pricing.edit')}
+      canEdit={canEdit}
       value={v}
       onSaved={res.reload}
     >
       <Card className="space-y-4">
         <h2 className="font-semibold">Kurs</h2>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Kurs acuan (Rp per ¥1)">
-            <NumberInput step="0.01" value={v.referenceRate} onChange={(n) => set('referenceRate', n)} />
+        <div className="grid gap-4 sm:grid-cols-4">
+          <Field label="Sumber kurs acuan" hint={auto ? 'Diambil otomatis setiap hari' : 'Diisi manual oleh admin'}>
+            <Select value={auto ? 'auto' : 'manual'} onChange={(e) => set('rateMode', e.target.value as 'auto' | 'manual')}>
+              <option value="auto">Otomatis (harian)</option>
+              <option value="manual">Manual</option>
+            </Select>
+          </Field>
+          <Field label="Kurs acuan (Rp per ¥1)" hint={auto ? 'Terkunci di mode otomatis' : undefined}>
+            <NumberInput step="0.01" value={v.referenceRate} disabled={auto} onChange={(n) => set('referenceRate', n)} />
           </Field>
           <Field label="Buffer kurs (Rp)">
             <NumberInput step="0.01" value={v.rateBuffer} onChange={(n) => set('rateBuffer', n)} />
@@ -44,8 +78,38 @@ export function PricingSettingsPage() {
           </Field>
         </div>
         <p className="text-sm text-ink-700">
-          Kurs penawaran: <strong>Rp{quotationRate(v).toLocaleString('id-ID')}</strong> per ¥1
+          Kurs penawaran: <strong>Rp{quotationRate(v).toLocaleString('id-ID')}</strong> per ¥1 (kurs acuan + buffer)
         </p>
+        {auto && (
+          <div className="space-y-2 rounded-xl bg-ink-50 p-3 text-sm text-ink-700">
+            <p>
+              Kurs acuan diambil setiap hari sekitar pukul 07.00 WIB dari Frankfurter (data European Central Bank), cadangan open.er-api.com. Ini kurs tengah
+              referensi, bukan kurs jual bank, jadi buffer menutup selisihnya. Jika pengambilan gagal, kurs terakhir tetap dipakai.
+            </p>
+            {fx.data && (
+              <p>
+                {fx.data.lastSuccessAt ? (
+                  <>
+                    Terakhir diperbarui: <strong>{formatDateTime(fx.data.lastSuccessAt)}</strong>
+                    {fx.data.marketRate != null && ` · kurs pasar ¥1 = Rp${fx.data.marketRate.toLocaleString('id-ID')}`}
+                    {fx.data.source && ` · ${fx.data.source === 'frankfurter' ? 'Frankfurter (ECB)' : 'open.er-api.com'}`}
+                    {fx.data.rateDate && `, kurs tanggal ${fx.data.rateDate}`}
+                  </>
+                ) : (
+                  'Belum pernah diperbarui otomatis.'
+                )}
+              </p>
+            )}
+            {fx.data?.lastError && <Alert tone="error">Percobaan terakhir gagal: {fx.data.lastError}</Alert>}
+            {refreshMsg && <Alert tone={refreshMsg.tone}>{refreshMsg.text}</Alert>}
+            {canEdit && savedAuto && (
+              <Button type="button" size="sm" variant="secondary" loading={refreshing} onClick={refreshNow}>
+                Perbarui sekarang
+              </Button>
+            )}
+            {canEdit && !savedAuto && <p className="text-ink-500">Simpan dulu agar mode otomatis aktif; kurs hari ini langsung diambil setelah disimpan.</p>}
+          </div>
+        )}
       </Card>
 
       <Card className="space-y-4">
@@ -122,4 +186,13 @@ export function PricingSettingsPage() {
       </Card>
     </SettingsShell>
   );
+}
+
+interface FxStatus {
+  lastAttemptAt: string | null;
+  lastSuccessAt: string | null;
+  source: 'frankfurter' | 'open.er-api' | null;
+  marketRate: number | null;
+  rateDate: string | null;
+  lastError: string | null;
 }

@@ -143,6 +143,8 @@ const money = z.coerce.number().min(0).max(1_000_000_000);
 export const pricingSettingsSchema = z.object({
   referenceRate: z.coerce.number().positive().max(10_000),
   rateBuffer: z.coerce.number().min(0).max(10_000),
+  /** auto (default when missing): API updates referenceRate once a day; manual: admin types it. */
+  rateMode: z.enum(['auto', 'manual']).optional(),
   quotationValidityHours: z.coerce.number().int().min(1).max(24 * 30),
   tiers: z
     .array(z.object({ minIdr: money, markupPercent: z.coerce.number().min(0).max(500) }))

@@ -1,9 +1,11 @@
 import { Router } from 'express';
-import { hasPermission, type CargoSettings } from '@sora/shared';
+import { hasPermission, isAutoRate, type CargoSettings, type PricingSettings } from '@sora/shared';
+import { env } from '../../env';
 import { z } from 'zod';
 import { db } from '../../firebase';
 import { badRequest, forbidden, parse } from '../../http';
 import { requirePermission, requireUser } from '../../middleware/auth';
+import { getFxStatus, refreshExchangeRate } from '../../services/fxRate';
 import { getSettings, publicCargoView, saveSettings, SETTINGS_KINDS, type SettingsKind } from '../../services/settings';
 import { toJson } from '../../services/serialize';
 
@@ -13,6 +15,18 @@ function kindParam(raw: unknown): SettingsKind {
   if (typeof raw !== 'string' || !(raw in SETTINGS_KINDS)) throw badRequest('Jenis setting tidak dikenal');
   return raw as SettingsKind;
 }
+
+/** Daily automatic rate: last fetch, source and error, for Setting Harga. */
+adminSettingsRouter.get('/pricing/fx', requirePermission('pricing.read'), async (_req, res) => {
+  res.json(await getFxStatus());
+});
+
+/** "Perbarui sekarang" button: fetch today's rate immediately (automatic mode only). */
+adminSettingsRouter.post('/pricing/fx/refresh', requirePermission('settings.edit'), async (_req, res) => {
+  const result = await refreshExchangeRate();
+  if (result.status === 'manual') throw badRequest('Kurs sedang mode manual. Ubah ke otomatis dulu.');
+  res.json({ result, status: await getFxStatus() });
+});
 
 adminSettingsRouter.get('/:kind', async (req, res) => {
   const user = requireUser(req);
@@ -30,7 +44,13 @@ adminSettingsRouter.put('/:kind', requirePermission('settings.edit'), async (req
   const user = requireUser(req);
   const kind = kindParam(req.params.kind);
   const body = parse(z.object({ value: z.unknown(), reason: z.string().trim().max(500).default('') }), req.body);
-  res.json(await saveSettings(kind, body.value, user, body.reason, req.ip));
+  const before = kind === 'pricing' ? (await getSettings<PricingSettings>('pricing').catch(() => null))?.value : null;
+  const saved = await saveSettings(kind, body.value, user, body.reason, req.ip);
+  // Switched from manual to automatic: fetch today's rate right away instead of waiting for the next hour.
+  if (kind === 'pricing' && before && !isAutoRate(before) && saved && isAutoRate(saved.value as PricingSettings) && !env.isTest) {
+    refreshExchangeRate().catch((e) => console.error('[kurs] gagal:', e instanceof Error ? e.message : e));
+  }
+  res.json(saved);
 });
 
 adminSettingsRouter.get('/:kind/versions', requirePermission('settings.edit'), async (req, res) => {

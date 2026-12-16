@@ -114,7 +114,7 @@ describe('quotations', () => {
     await request(app)
       .put('/api/v1/admin/settings/pricing')
       .set(bearer(superAdmin))
-      .send({ value: { ...cur.value, referenceRate: 120 }, reason: 'Kurs naik' })
+      .send({ value: { ...cur.value, rateMode: 'manual', referenceRate: 120 }, reason: 'Kurs naik' })
       .expect(200);
     const q = (await db().collection('quotations').doc(quotationId).get()).data()!;
     expect(q.totals.totalIdr).toBe(1_967_600);
@@ -125,7 +125,8 @@ describe('quotations', () => {
     await request(app)
       .put('/api/v1/admin/settings/pricing')
       .set(bearer(superAdmin))
-      .send({ value: cur.value, reason: 'Kembali' })
+      // Back to 110 by hand: in automatic mode the API keeps its own rate (covered in fxRate.test.ts)
+      .send({ value: { ...cur.value, rateMode: 'manual' }, reason: 'Kembali' })
       .expect(200);
   });
 

@@ -28,3 +28,10 @@
 | 16 | Asuransi | Ditunda sampai ada info dari mitra kargo |
 
 Keputusan lain (8–11, 15 barang terlarang, 17, 18): lihat dokumen rencana MVP.
+
+## Kurs JPY→IDR otomatis (Awan, 2026-12-16)
+
+- Kurs acuan diambil otomatis sekali sehari oleh API: sumber utama Frankfurter (api.frankfurter.dev, data European Central Bank, gratis tanpa API key), cadangan open.er-api.com. Kurs tengah referensi, bukan kurs jual bank; buffer kurs (`rateBuffer`) menutup selisihnya.
+- Jadwal: dicek tiap jam di dalam proses API, update pertama per hari setelah 07.00 WIB. Gagal = kurs terakhir tetap dipakai, dicoba lagi jam berikutnya, error tampil di Setting Harga.
+- Lonjakan lebih dari 15% dari kurs sekarang tidak dipakai otomatis; admin cek lalu isi manual.
+- Admin bisa pindah ke mode Manual kapan saja. Penawaran yang sudah terkirim menyimpan kurs dan totalnya sendiri, jadi tidak berubah. Harga etalase toko memang mengikuti kurs terbaru.
