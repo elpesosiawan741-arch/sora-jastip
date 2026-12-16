@@ -4,6 +4,9 @@
  * visible text, then opens the admin import page with that data in the URL fragment (never sent to any server
  * except our API, by the admin's logged-in session).
  *
+ * Weight and size: rows of the page's details/spec tables that mention size or weight (Amazon "Product Details",
+ * 登録情報, Rakuten spec tables) are sent as `specText`, also per Amazon variant, so the API reads them before AI guesses.
+ *
  * Photos: Amazon's own gallery only (not review photos); elsewhere large, roughly square images near the top of the
  * page, and on Rakuten only the shop's own images (not Rakuten card banners).
  *
@@ -24,6 +27,8 @@ if(ti)parts.push(ti.outerHTML);
 var html=parts.join('\n').slice(0,60000),name='',price=null,imgs=[],text='',amz=/(^|\.)amazon\.co\.jp$/.test(h);
 function bal(s,i){var d=0,qt='',e=0;for(var j=i;j<s.length;j++){var c=s.charAt(j);if(qt){if(e)e=0;else if(c=='\\')e=1;else if(c==qt)qt='';continue}if(c=='"'||c=="'"){qt=c;continue}if(c=='{'||c=='[')d++;else if(c=='}'||c==']'){d--;if(!d)return s.slice(i,j+1)}}return null}
 function jv(s,k){var m=new RegExp('["\']'+k+'["\']\\s*:\\s*([\\[{])').exec(s);if(!m)return null;var b=bal(s,m.index+m[0].length-1);if(!b)return null;try{return JSON.parse(b)}catch(e){try{return JSON.parse(b.replace(/'/g,'"'))}catch(e2){return null}}}
+function tc(e){return e?String(e.textContent||'').replace(/\s+/g,' ').trim():''}
+function spec(d,max){var out=[],seen={},re=/dimension|weight|size|サイズ|寸法|重量|重さ|質量|梱包/i;[].forEach.call(d.querySelectorAll('tr,li,dt'),function(e){var x;if(e.tagName=='TR')x=[].map.call(e.children,tc).join(' : ');else if(e.tagName=='DT')x=tc(e)+' : '+tc(e.nextElementSibling);else x=tc(e);if(x.length<300&&re.test(x)&&/\d/.test(x)&&!seen[x]){seen[x]=1;out.push(x)}});return out.join('\n').slice(0,max)}
 function amzList(){var src='';[].forEach.call(document.scripts,function(s){var x=s.textContent||'';if(!src&&(x.indexOf('dimensionValuesDisplayData')>=0||x.indexOf('dimensionToAsinMap')>=0))src=x});if(!src)return null;
 var dv=jv(src,'dimensionValuesDisplayData'),nm=jv(src,'dimensionsDisplay');
 if(!dv){var mp=jv(src,'dimensionToAsinMap'),vv=jv(src,'variationValues'),dm=jv(src,'dimensions');if(mp&&vv&&dm){dv={};for(var k in mp){dv[mp[k]]=k.split('_').map(function(n,i){return(vv[dm[i]]||[])[+n]||''})}}}
@@ -37,7 +42,7 @@ if(pe){var pn=parseInt(String(pe.value||pe.textContent||'').replace(/[^0-9.]/g,'
 var ci=/["']colorImages["']\s*:\s*\{\s*["']initial["']\s*:\s*\[/.exec(x);if(ci){var b=bal(x,ci.index+ci[0].length-1);try{JSON.parse(b).forEach(function(g){var u=g.hiRes||g.large;if(u)im.push(u)})}catch(e){}}
 if(!im.length){var li=d.querySelector('#landingImage');if(li&&li.getAttribute('data-old-hires'))im.push(li.getAttribute('data-old-hires'))}
 var at=t(d.querySelector('#availability'))+t(d.querySelector('#outOfStock'));if(/在庫切れ|取り扱いできません|unavailable|out of stock/i.test(at))av=false;else if(pr)av=true;
-return{key:a,priceJpy:pr,imageUrls:im.filter(function(u){return /^https:/.test(u)}).slice(0,6),available:av}})}
+return{key:a,priceJpy:pr,imageUrls:im.filter(function(u){return /^https:/.test(u)}).slice(0,6),available:av,specText:spec(d,1500)}})}
 if(amz){
 name=t(q('#productTitle'));
 var p=q('#corePrice_feature_div .a-offscreen')||q('#corePriceDisplay_desktop_feature_div .a-offscreen')||q('#apex_desktop .a-offscreen')||q('.a-price .a-offscreen');
@@ -53,7 +58,7 @@ var big=imgs.length?[]:[].slice.call(document.images).filter(function(i){var s=i
 var seen={};imgs=imgs.concat(big).filter(function(u){if(!/^https:/.test(u)||u.length>2000||seen[u])return false;seen[u]=1;return true}).slice(0,12);
 if(!text)text=t(q('main')||document.body);
 text=text.replace(/\n{3,}/g,'\n\n').slice(0,6000);
-var data={url:location.href,html:html,name:name.slice(0,400),priceJpy:price,imageUrls:imgs,pageText:text};
+var data={url:location.href,html:html,name:name.slice(0,400),priceJpy:price,imageUrls:imgs,pageText:text,specText:spec(document,4000)};
 function go(w){var u=A+'/products/import#'+encodeURIComponent(JSON.stringify(data));if(w)w.location.href=u;else if(!window.open(u,'_blank'))alert('Izinkan pop-up untuk '+h+', lalu klik tombol Kirim ke Sora lagi.')}
 var L=amz?amzList():null;
 if(!L){go(null);return}
@@ -63,7 +68,7 @@ var box=document.createElement('div');box.style.cssText='position:fixed;top:12px
 var list=L.asins.slice(0,30),out=[],done=0,fails=0,next=0;
 function show(){box.textContent='Sora: membaca varian '+done+'/'+list.length+'…'}show();
 function finish(){box.parentNode&&box.parentNode.removeChild(box);
-data.variants={optionNames:L.names.map(function(x){return String(x).slice(0,60)}),total:L.asins.length,items:list.map(function(a,i){var r=out[i]||{key:a,priceJpy:null,imageUrls:[],available:null};r.options=L.dv[a].map(function(x){return String(x).slice(0,120)});return r})};go(w)}
+data.variants={optionNames:L.names.map(function(x){return String(x).slice(0,60)}),total:L.asins.length,items:list.map(function(a,i){var r=out[i]||{key:a,priceJpy:null,imageUrls:[],available:null,specText:''};r.options=L.dv[a].map(function(x){return String(x).slice(0,120)});return r})};go(w)}
 function work(){if(next>=list.length)return Promise.resolve();var i=next++;return amzPage(list[i]).then(function(r){out[i]=r},function(){fails++}).then(function(){done++;show();if(fails>=4)next=list.length;return work()})}
 Promise.all([work(),work(),work()]).then(finish,finish);
 })();`;

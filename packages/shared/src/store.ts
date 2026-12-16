@@ -201,6 +201,8 @@ export const productCaptureSchema = productImportSchema.extend({
     .max(20)
     .default([]),
   pageText: z.string().max(12_000).default(''),
+  /** The page's product details / spec table (Amazon "Product Details", 登録情報), where weight and size are read first. */
+  specText: z.string().max(4_000).default(''),
   /** Variants read by the bookmark (Amazon: each colour/size page opened in the admin's browser). */
   variants: z
     .object({
@@ -218,6 +220,8 @@ export const productCaptureSchema = productImportSchema.extend({
               .max(12)
               .default([]),
             available: z.boolean().nullable().default(null),
+            /** That variant's own product details (each Amazon variant has its own weight and size). */
+            specText: z.string().max(2_000).default(''),
           }),
         )
         .max(60)

@@ -34,6 +34,8 @@ import {
   MAX_VARIANT_PHOTOS,
   MAX_VARIANTS,
   type storeCheckoutSchema,
+  parseProductSpecs,
+  type ProductSpecs,
 } from '@sora/shared';
 import type { z } from 'zod';
 import { db, storageBucket } from '../firebase';
@@ -103,6 +105,60 @@ const clampCm = (n: number) => Math.min(300, Math.max(1, Math.round(n * 10) / 10
 function aiSize(d: { lengthCm: number; widthCm: number; heightCm: number } | null | undefined) {
   if (!d || !(d.lengthCm > 0 && d.widthCm > 0 && d.heightCm > 0)) return { lengthCm: null, widthCm: null, heightCm: null };
   return { lengthCm: clampCm(d.lengthCm), widthCm: clampCm(d.widthCm), heightCm: clampCm(d.heightCm) };
+}
+
+type VariantSize = ReturnType<typeof aiSize>;
+const volume = (s: VariantSize) => (s.lengthCm ?? 0) * (s.widthCm ?? 0) * (s.heightCm ?? 0);
+/** Store figures are rounded up, never down: cargo bills on what the scale says. */
+const pageKg = (n: number) => Math.min(100, Math.max(0.01, Math.ceil(n * 100 - 1e-9) / 100));
+
+type Origin = 'package' | 'item' | 'ai' | null;
+/**
+ * Weight and size for one variant: the store's own product details first (package figures as they are), AI only for
+ * what is missing. Item-only figures (without packaging) are a lower bound: the AI estimate wins when it is larger.
+ */
+function shippingFor(specs: ProductSpecs, aiKg: number, ai: VariantSize) {
+  let weightKg = aiKg;
+  let weightFrom: Origin = aiKg ? 'ai' : null;
+  if (specs.packageWeightKg) {
+    weightKg = pageKg(specs.packageWeightKg);
+    weightFrom = 'package';
+  } else if (specs.itemWeightKg && pageKg(specs.itemWeightKg) >= aiKg) {
+    weightKg = pageKg(specs.itemWeightKg);
+    weightFrom = 'item';
+  }
+  let size = ai;
+  let sizeFrom: Origin = ai.lengthCm ? 'ai' : null;
+  if (specs.packageSizeCm) {
+    size = aiSize(specs.packageSizeCm);
+    sizeFrom = 'package';
+  } else if (specs.itemSizeCm && volume(aiSize(specs.itemSizeCm)) >= volume(ai)) {
+    size = aiSize(specs.itemSizeCm);
+    sizeFrom = 'item';
+  }
+  return { weightKg, weightFrom, size, sizeFrom };
+}
+
+/** Product-level source tag and an admin note on where weight/size came from. */
+function shippingSummary(rows: { weightFrom: Origin; sizeFrom: Origin }[]) {
+  const src: ProductDoc['fieldSources'] = {};
+  const tag = (froms: Origin[]): FieldSource | undefined =>
+    froms.every((f) => f === 'package' || f === 'item') ? 'marketplace' : froms.some((f) => f) ? 'ai' : undefined;
+  const w = tag(rows.map((r) => r.weightFrom));
+  const z = tag(rows.map((r) => r.sizeFrom));
+  if (w) src.weightKg = w;
+  if (z) src.sizeCm = z;
+  const count = (key: 'weightFrom' | 'sizeFrom', f: Origin) => rows.filter((r) => r[key] === f).length;
+  const part = (what: string, key: 'weightFrom' | 'sizeFrom') => {
+    const pkg = count(key, 'package');
+    const item = count(key, 'item');
+    if (!pkg && !item) return '';
+    const of = rows.length > 1 ? ` (${pkg + item} dari ${rows.length} varian)` : '';
+    return `${what}${of} diambil dari info produk toko` + (item ? (pkg ? '; sebagian memakai ukuran barang tanpa kemasan' : ', ukuran barang tanpa kemasan') : '') + '.';
+  };
+  const notes = [part('Berat', 'weightFrom'), part('Ukuran', 'sizeFrom')].filter(Boolean);
+  if (notes.length) notes.push('Angka toko kadang hanya berat barang; tambah bila kemasan terasa lebih berat.');
+  return { src, note: notes.join(' ') };
 }
 
 function emptyProduct(actor: AuthUser, id: string, patch: Partial<ProductDoc>): ProductDoc {
@@ -298,7 +354,14 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string, c
       url,
       storeName: fetched?.storeName || guessMarketplace(url),
       originalName: fetched?.name ?? '',
-      originalDescription: [fetched?.description ?? '', captured?.pageText ? `Teks halaman:\n${captured.pageText}` : ''].filter(Boolean).join('\n\n'),
+      // product details first, so the AI sees them even when the long page text is cut
+      originalDescription: [
+        captured?.specText ? `Info produk:\n${captured.specText}` : '',
+        fetched?.description ?? '',
+        captured?.pageText ? `Teks halaman:\n${captured.pageText}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
       knownPriceJpy: fetched?.priceJpy ?? null,
       options: found ? { names: found.optionNames, variants: found.items.map((v) => ({ key: v.key, values: v.options })) } : null,
       images: images.slice(0, 3),
@@ -316,16 +379,19 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string, c
   if (r) src.shopCategory = 'ai';
   const priceJpy = fetched?.priceJpy ?? (r?.priceJpy && r.priceJpy > 0 ? Math.round(r.priceJpy) : 0);
   if (priceJpy || found?.items.some((v) => v.priceJpy)) src.priceJpy = fetched?.priceJpy || found?.items.some((v) => v.priceJpy) ? 'marketplace' : 'ai';
-  const weightKg = r ? clampKg(r.unitWeightKg) : 0;
-  if (weightKg) src.weightKg = 'ai';
-  const size = aiSize(r?.packageSizeCm);
-  if (size.lengthCm) src.sizeCm = 'ai';
+  const pageSpecs = parseProductSpecs(captured?.specText, captured?.pageText, fetched?.description);
+  const main = shippingFor(pageSpecs, r ? clampKg(r.unitWeightKg) : 0, aiSize(r?.packageSizeCm));
+  const { weightKg, size } = main;
+  let shipRows = [main];
   if (anyPhotos) src.imagePaths = 'marketplace';
   if (fetched?.shippingIncluded === false) notes.push('Toko menulis ongkir belum termasuk (送料別): isi ongkir domestik Jepang.');
 
   let optionNames: string[] = [];
   let variants: ProductVariant[] = [{ id: 'std', label: 'Standar', priceJpy, weightKg, ...size, stock: null, options: [], imagePaths: [] }];
   if (found) {
+    // Amazon: each variant's own details page (F-91W and F-200 differ). Elsewhere the page's details serve all variants.
+    const ownSpecs = found.items.some((v) => v.specText);
+    shipRows = [];
     const aiNames = r?.optionNamesId?.map((n) => n.trim()).filter(Boolean) ?? [];
     optionNames = (aiNames.length === found.optionNames.length ? aiNames : found.optionNames).map((n) => n.slice(0, 30));
     const usedIds = new Set<string>();
@@ -335,13 +401,16 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string, c
       const options = (aiValues.length === v.options.length && aiValues.every(Boolean) ? aiValues : v.options).map((o) => o.slice(0, 60));
       const id = /^[A-Za-z0-9_-]{1,32}$/.test(v.key) && !usedIds.has(v.key) ? v.key : `v${i + 1}`;
       usedIds.add(id);
-      const vSize = est ? aiSize(est.packageSizeCm) : size;
+      const vSize = est ? aiSize(est.packageSizeCm) : aiSize(r?.packageSizeCm);
+      const aiKg = est && est.unitWeightKg > 0 ? clampKg(est.unitWeightKg) : r ? clampKg(r.unitWeightKg) : 0;
+      const ship = shippingFor(ownSpecs ? parseProductSpecs(v.specText) : pageSpecs, aiKg, vSize.lengthCm ? vSize : aiSize(r?.packageSizeCm));
+      shipRows.push(ship);
       return {
         id,
         label: options.join(' / ').slice(0, 80),
         priceJpy: v.priceJpy ?? priceJpy,
-        weightKg: est && est.unitWeightKg > 0 ? clampKg(est.unitWeightKg) : weightKg,
-        ...(vSize.lengthCm ? vSize : size),
+        weightKg: ship.weightKg,
+        ...ship.size,
         stock: v.available === false ? 0 : null,
         options,
         imagePaths: variantPhotos[i] ?? [],
@@ -350,7 +419,7 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string, c
     // options shown in their original spelling too, so staff can match them on the store page
     const translated = variants.some((v, i) => v.options.join('|') !== found.items[i]!.options.join('|'));
     notes.push(
-      `Ditemukan ${variants.length} varian (${optionNames.join(' × ')}). Foto, harga dan stok diambil per varian; berat dan ukuran ditebak AI per varian.` +
+      `Ditemukan ${variants.length} varian (${optionNames.join(' × ')}). Foto, harga dan stok diambil per varian; berat dan ukuran dari info produk tiap varian, yang tidak ada ditebak AI.` +
         (translated ? ' Nama pilihan diterjemahkan AI, cek ejaannya.' : ''),
     );
     const noPrice = found.items.filter((v) => v.priceJpy == null).length;
@@ -360,6 +429,10 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string, c
     if (found.dropped) notes.push(`Hanya ${MAX_VARIANTS} varian pertama yang diambil (toko punya lebih banyak).`);
     if (downloads >= MAX_IMPORT_PHOTOS) notes.push(`Foto dibatasi ${MAX_IMPORT_PHOTOS} per produk; sebagian varian mungkin perlu foto tambahan.`);
   }
+
+  const shipping = shippingSummary(shipRows);
+  Object.assign(src, shipping.src);
+  if (shipping.note) notes.push(shipping.note);
 
   const importRef = db().collection('productImports').doc();
   const doc = emptyProduct(actor, ref.id, {
@@ -387,6 +460,8 @@ export async function importProduct(actor: AuthUser, url: string, ip?: string, c
     url,
     fetched: fetched ?? null,
     pageText: captured?.pageText ?? null,
+    specText: captured?.specText || null,
+    pageSpecs,
     ai: r ?? null,
     aiModel: ai?.model ?? null,
     aiUsage: ai?.usage ?? null,
@@ -448,12 +523,17 @@ export async function aiFillProduct(actor: AuthUser, id: string, ip?: string) {
   const variants = p.variants.map((v) => ({ ...v }));
   // per-variant estimate when AI gave one (sizes S vs XL weigh differently), else the product's
   const estFor = (id: string) => r.variants?.find((x) => x.key === id);
+  // weight read from the store page is kept, like a staff correction; AI only fills variants still without one
   if (src.weightKg !== 'manual') {
+    let filled = false;
     for (const v of variants) {
       const est = estFor(v.id);
-      if (!v.weightKg || src.weightKg === 'ai') v.weightKg = clampKg(est && est.unitWeightKg > 0 ? est.unitWeightKg : r.unitWeightKg);
+      if (!v.weightKg || src.weightKg === 'ai') {
+        v.weightKg = clampKg(est && est.unitWeightKg > 0 ? est.unitWeightKg : r.unitWeightKg);
+        filled = true;
+      }
     }
-    src.weightKg = 'ai';
+    if (filled) src.weightKg = 'ai';
   }
   const size = aiSize(r.packageSizeCm);
   if (src.sizeCm !== 'manual' && src.sizeCm !== 'marketplace' && size.lengthCm) {

@@ -16,6 +16,8 @@ export interface FetchedVariant {
   priceJpy: number | null;
   imageUrls: string[];
   available: boolean | null;
+  /** The variant's own product details text (weight, size), when the bookmark read its page. */
+  specText?: string;
 }
 
 export interface FetchedVariants {
