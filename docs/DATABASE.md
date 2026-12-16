@@ -71,12 +71,17 @@ Pelanggan hanya bisa membaca event dengan `visibleToCustomer == true`.
 `settings/pricing`, `settings/cargo`, `settings/general`: `{ value, version, updatedAt, updatedBy }`.
 Setiap simpan menambah `version` dan menulis salinan ke `settingsVersions/{kind}_v{N}` beserta `reason`.
 
-- `pricing.value`: `referenceRate, rateBuffer, quotationValidityHours, tiers[{minIdr, markupPercent}], minMarkupIdr,
+- `pricing.value`: `referenceRate, rateBuffer, rateMode ('auto'|'manual', kosong = auto), quotationValidityHours, tiers[{minIdr, markupPercent}], minMarkupIdr,
   tierBasis ('line'|'unit'), categoryRules[{id, category, label, markupPercent, minMarkupIdr}], roundingIdr`
 - `cargo.value`: `customerTariffPerKg, internalCostPerKg, volumetricDivisor, weightRounding ('ceil'|'none'),
   roundingStepKg, minChargeableKg, varianceTolerancePercent`
 - `general.value`: `businessName, whatsappNumber, supportEmail, paymentPolicy ('full_upfront'|'two_stage'),
   paymentMethods[{id, type, label, accountName, accountNumber, instructions, active}]`
+
+Kurs otomatis (`rateMode` auto): API mengambil kurs JPY→IDR sekali sehari (mulai 07.00 WIB, dicek tiap jam,
+sumber Frankfurter/ECB lalu open.er-api.com) dan menyimpannya sebagai versi baru `settings/pricing` oleh
+`system:kurs-otomatis`. Status terakhir ada di `system/fxRate`: `{ lastAttemptAt, lastSuccessAt, lastSuccessDay,
+source, marketRate, rateDate, lastError }` (hanya API; aturan Firestore menolak akses browser).
 
 Baca langsung dari browser: hanya `settings/general` (publik). Pricing dan cargo hanya lewat API, yang
 menyembunyikan `internalCostPerKg` dari peran tanpa izin `cargo.readInternal`.

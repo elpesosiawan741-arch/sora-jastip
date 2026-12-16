@@ -254,7 +254,7 @@ describe('settings and pricing', () => {
 
   it('super admin edits pricing; a new version is stored and preview follows', async () => {
     const current = await request(app).get('/api/v1/admin/settings/pricing').set(bearer(superAdmin)).expect(200);
-    const value = { ...current.body.value, referenceRate: 105, tiers: [...current.body.value.tiers, { minIdr: 10_000_000, markupPercent: 8 }] };
+    const value = { ...current.body.value, rateMode: 'manual', referenceRate: 105, tiers: [...current.body.value.tiers, { minIdr: 10_000_000, markupPercent: 8 }] };
     const r = await request(app).put('/api/v1/admin/settings/pricing').set(bearer(superAdmin)).send({ value, reason: 'Kurs turun' }).expect(200);
     expect(r.body.version).toBe(2);
     const v1 = (await db().collection('settingsVersions').doc('pricing_v1').get()).data()!;

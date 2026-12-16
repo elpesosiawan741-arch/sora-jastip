@@ -4,6 +4,7 @@ import {
   financeSettingsSchema,
   legalSettingsSchema,
   generalSettingsSchema,
+  isAutoRate,
   pricingSettingsSchema,
   validatePricingSettings,
   type CargoSettings,
@@ -49,31 +50,42 @@ export const getGeneral = () => getSettings<GeneralSettings>('general');
 /**
  * Saves a new version of a settings document. The previous value is kept in settingsVersions,
  * so quotations can reference the exact version they were priced with.
+ *
+ * `input` may be a function of the current value (read inside the transaction), so automatic
+ * updates never overwrite an admin change made a moment earlier. Returning null skips the save.
  */
 export async function saveSettings(
   kind: SettingsKind,
-  input: unknown,
+  input: unknown | ((current: unknown) => unknown | null),
   actor: AuthUser,
   reason: string,
   ip?: string,
-): Promise<StoredSettings<unknown>> {
-  const parsed = SETTINGS_KINDS[kind].safeParse(input);
-  if (!parsed.success) {
-    throw badRequest(
-      'Setting tidak valid',
-      parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
-    );
-  }
-  const value = parsed.data;
-  if (kind === 'pricing') {
-    const problems = validatePricingSettings(value as PricingSettings);
-    if (problems.length) throw badRequest(problems.join('; '));
-  }
-
+): Promise<StoredSettings<unknown> | null> {
   const ref = db().collection('settings').doc(kind);
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const prev = snap.exists ? snap.data()! : null;
+    const raw = typeof input === 'function' ? (input as (c: unknown) => unknown | null)(prev?.value ?? null) : input;
+    if (raw === null) return null;
+    const parsed = SETTINGS_KINDS[kind].safeParse(raw);
+    if (!parsed.success) {
+      throw badRequest(
+        'Setting tidak valid',
+        parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      );
+    }
+    const value = parsed.data;
+    if (kind === 'pricing') {
+      const p = value as PricingSettings;
+      // In automatic mode the reference rate belongs to the daily update: a form opened
+      // before today's update must not put yesterday's rate back.
+      if (typeof input !== 'function' && isAutoRate(p) && prev?.value?.referenceRate) {
+        p.referenceRate = prev.value.referenceRate as number;
+      }
+      const problems = validatePricingSettings(p);
+      if (problems.length) throw badRequest(problems.join('; '));
+    }
+
     const version = ((prev?.version as number | undefined) ?? 0) + 1;
     const doc = { value, version, updatedAt: FieldValue.serverTimestamp(), updatedBy: actor.uid };
     tx.set(ref, doc);
