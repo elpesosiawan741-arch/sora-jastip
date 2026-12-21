@@ -17,7 +17,7 @@ import {
   type ShopCategory,
 } from '@sora/shared';
 import { useApi } from '../useApi';
-import { LISTING_TONE, SourceTag, isStale, type AdminProduct } from './Products';
+import { LISTING_TONE, SourceTag, isStale, productsListPath, type AdminProduct } from './Products';
 
 type Variant = AdminProduct['variants'][number];
 
@@ -218,7 +218,7 @@ export function ProductEditPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link to="/products" className="text-sm text-brand-700 hover:underline">
+          <Link to={productsListPath(product.status)} className="text-sm text-brand-700 hover:underline">
             ← Produk Toko
           </Link>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">{product.name || 'Produk baru'}</h1>

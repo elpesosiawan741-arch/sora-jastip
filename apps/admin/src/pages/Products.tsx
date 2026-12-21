@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
-import { Alert, Button, Card, Input, PageLoader, Select, api, cx, errorMessage, publicStorageUrl, useAuth } from '@sora/client';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Alert, Button, Card, Input, PageLoader, api, cx, errorMessage, publicStorageUrl, useAuth } from '@sora/client';
 import {
   formatIdr,
   hasPermission,
-  PRODUCT_LISTING_STATUSES,
   PRODUCT_LISTING_STATUS_LABELS,
   SHOP_CATEGORY_LABELS,
   type ProductListingStatus,
@@ -180,21 +179,53 @@ function AddProduct() {
   );
 }
 
+/** Admin list tabs: what shoppers see now, what is still being prepared, and what was taken down. */
+const PRODUCT_TABS = [
+  { id: 'live', label: 'Live di etalase', statuses: ['published', 'sold_out'], empty: 'Belum ada produk yang tayang di etalase.' },
+  { id: 'draft', label: 'Draft', statuses: ['draft'], empty: 'Tidak ada draft. Produk baru dari link atau bookmark masuk ke sini dulu.' },
+  { id: 'archived', label: 'Arsip', statuses: ['archived'], empty: 'Belum ada produk yang diarsipkan.' },
+] as const satisfies readonly { id: string; label: string; statuses: readonly ProductListingStatus[]; empty: string }[];
+type ProductTab = (typeof PRODUCT_TABS)[number]['id'];
+
+/** Products list URL opened on the tab that holds a product with this status. */
+export function productsListPath(status: ProductListingStatus) {
+  const t = PRODUCT_TABS.find((x) => (x.statuses as readonly ProductListingStatus[]).includes(status));
+  return !t || t.id === 'live' ? '/products' : `/products?tab=${t.id}`;
+}
+
 export function ProductsPage() {
   const { role } = useAuth();
   const canWrite = hasPermission(role, 'products.write');
   const { data, loading, error } = useApi<{ products: AdminProduct[] }>('/admin/products');
-  const [status, setStatus] = useState<'all' | ProductListingStatus | 'stale'>('all');
+  const [params, setParams] = useSearchParams();
+  const tabParam = params.get('tab');
+  const tab: ProductTab = PRODUCT_TABS.some((t) => t.id === tabParam) ? (tabParam as ProductTab) : 'live';
+  const activeTab = PRODUCT_TABS.find((t) => t.id === tab)!;
+  const [staleOnly, setStaleOnly] = useState(false);
   const [search, setSearch] = useState('');
+
+  const counts = useMemo(() => {
+    const all = data?.products ?? [];
+    return Object.fromEntries(
+      PRODUCT_TABS.map((t) => [t.id, all.filter((p) => (t.statuses as readonly ProductListingStatus[]).includes(p.status)).length]),
+    ) as Record<ProductTab, number>;
+  }, [data]);
+  const staleCount = useMemo(() => (data?.products ?? []).filter(isStale).length, [data]);
 
   const list = useMemo(() => {
     const s = search.trim().toLowerCase();
+    const statuses: readonly ProductListingStatus[] = activeTab.statuses;
     return (data?.products ?? []).filter((p) => {
-      if (status === 'stale' ? !isStale(p) : status !== 'all' && p.status !== status) return false;
+      if (!statuses.includes(p.status)) return false;
+      if (tab === 'live' && staleOnly && !isStale(p)) return false;
       if (s && !`${p.name} ${p.originalName} ${p.storeName}`.toLowerCase().includes(s)) return false;
       return true;
     });
-  }, [data, status, search]);
+  }, [data, activeTab, tab, staleOnly, search]);
+
+  function selectTab(id: ProductTab) {
+    setParams(id === 'live' ? {} : { tab: id }, { replace: true });
+  }
 
   return (
     <div className="space-y-5">
@@ -205,17 +236,34 @@ export function ProductsPage() {
         </div>
       </div>
       {canWrite && <AddProduct />}
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <Select aria-label="Filter status" className="sm:max-w-xs" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
-          <option value="all">Semua status</option>
-          {PRODUCT_LISTING_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {PRODUCT_LISTING_STATUS_LABELS[s]}
-            </option>
-          ))}
-          <option value="stale">Perlu dicek ulang (&gt; {STALE_DAYS} hari)</option>
-        </Select>
-        <Input placeholder="Cari nama atau toko" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="flex flex-wrap gap-2 border-b border-ink-100" role="tablist" aria-label="Status produk">
+        {PRODUCT_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => selectTab(t.id)}
+            className={cx(
+              '-mb-px border-b-2 px-3 py-2 text-sm font-medium',
+              tab === t.id ? 'border-brand-700 text-brand-700' : 'border-transparent text-ink-600 hover:text-ink-900',
+            )}
+          >
+            {t.label}
+            <span className={cx('ml-2 rounded-full px-2 py-0.5 text-xs', tab === t.id ? 'bg-brand-50 text-brand-700' : 'bg-ink-100 text-ink-600')}>
+              {loading ? '…' : counts[t.id]}
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <Input className="sm:max-w-sm" placeholder="Cari nama atau toko" value={search} onChange={(e) => setSearch(e.target.value)} />
+        {tab === 'live' && (
+          <label className="flex items-center gap-2 text-sm text-ink-700">
+            <input type="checkbox" checked={staleOnly} onChange={(e) => setStaleOnly(e.target.checked)} />
+            Hanya yang perlu dicek ulang (&gt; {STALE_DAYS} hari){staleCount > 0 && ` · ${staleCount}`}
+          </label>
+        )}
       </div>
       {error && <Alert tone="error">{error}</Alert>}
       {loading ? (
@@ -268,7 +316,7 @@ export function ProductsPage() {
               {list.length === 0 && (
                 <tr>
                   <td colSpan={4} className="px-4 py-10 text-center text-ink-500">
-                    Belum ada produk.
+                    {search.trim() || (tab === 'live' && staleOnly) ? 'Tidak ada produk yang cocok.' : activeTab.empty}
                   </td>
                 </tr>
               )}
