@@ -104,7 +104,7 @@
   AI berat per varian. Detail: `docs/TOKO-VARIAN-REPORT.md`.
 
 ## 2026-12-24 — Tracking kunjungan website
-- Google Analytics 4 dan Meta Pixel (opsional) di `apps/web`, mati sampai `VITE_GA_MEASUREMENT_ID` /
+- Google Analytics 4 aktif lewat `VITE_GA_MEASUREMENT_ID` di `apps/web/.env.production`. Meta Pixel mati sampai
   `VITE_META_PIXEL_ID` diisi di Vercel (lalu redeploy). Admin tidak dilacak.
 - Skrip baru dimuat setelah pengunjung menekan "Setuju". Bagian cookie di kebijakan privasi muncul otomatis.
 - Halaman detail pesanan dilaporkan sebagai `/akun/pesanan/detail`; parameter URL selain kampanye tidak dikirim.
