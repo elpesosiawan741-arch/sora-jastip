@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { ref, uploadBytes } from 'firebase/storage';
 import { Alert, Button, Card, Field, Input, TextArea, api, errorMessage, fb, useAuth } from '@sora/client';
 import { checkProductUrl } from '@sora/shared';
+import { track } from '../analytics';
 
 interface ItemForm {
   key: number;
@@ -93,6 +94,7 @@ export function NewRequestPage() {
           })),
         },
       });
+      track.requestSubmitted(items.length);
       navigate(`/akun/pesanan/${res.id}?baru=1`, { replace: true });
     } catch (err) {
       setError(errorMessage(err));

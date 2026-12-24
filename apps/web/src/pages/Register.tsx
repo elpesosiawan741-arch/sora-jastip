@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { createUserWithEmailAndPassword, sendEmailVerification, updateProfile } from 'firebase/auth';
 import { Alert, Button, Field, Input, api, errorMessage, fb } from '@sora/client';
 import { normalizeWhatsapp } from '@sora/shared';
+import { track } from '../analytics';
 import { AuthShell, safeNext } from '../components/AuthShell';
 
 export function RegisterPage() {
@@ -27,6 +28,7 @@ export function RegisterPage() {
       const cred = await createUserWithEmailAndPassword(fb().auth, form.email.trim(), form.password);
       await updateProfile(cred.user, { displayName: form.name.trim() });
       await api('/me/profile', { method: 'PUT', body: { name: form.name, whatsapp: form.whatsapp } });
+      track.signUp();
       sendEmailVerification(cred.user).catch(() => undefined);
       navigate(next, { replace: true });
     } catch (err) {
