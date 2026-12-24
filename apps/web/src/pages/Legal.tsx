@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Alert, LegalText, PageLoader, api, errorMessage } from '@sora/client';
 import { LEGAL_LABELS, LEGAL_PAGES, LEGAL_SLUGS, formatDateTime } from '@sora/shared';
+import { AnalyticsPolicy } from '../components/AnalyticsPolicy';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 
@@ -51,6 +52,7 @@ export function LegalPage() {
             {data.updatedAt && <p className="mt-1 text-sm text-ink-500">Terakhir diperbarui {formatDateTime(data.updatedAt)}</p>}
             <div className="mt-6">
               <LegalText body={data.body} />
+              {data.page === 'privacy' && <AnalyticsPolicy />}
             </div>
           </article>
         )}

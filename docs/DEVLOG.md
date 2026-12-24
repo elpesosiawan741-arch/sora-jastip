@@ -102,3 +102,12 @@
 ## 2026-12-15 — Varian produk Toko (foto, harga, stok per varian)
 - Pilihan bertingkat (Warna × Ukuran), foto per varian, import varian Amazon lewat bookmark, ProductGroup,
   AI berat per varian. Detail: `docs/TOKO-VARIAN-REPORT.md`.
+
+## 2026-12-24 — Tracking kunjungan website
+- Google Analytics 4 aktif lewat `VITE_GA_MEASUREMENT_ID` di `apps/web/.env.production`. Meta Pixel mati sampai
+  `VITE_META_PIXEL_ID` diisi di Vercel (lalu redeploy). Admin tidak dilacak.
+- Skrip baru dimuat setelah pengunjung menekan "Setuju". Bagian cookie di kebijakan privasi muncul otomatis.
+- Halaman detail pesanan dilaporkan sebagai `/akun/pesanan/detail`; parameter URL selain kampanye tidak dikirim.
+- Peristiwa GA: `sign_up`, `request_submitted`, `add_to_cart`, `order_placed` (belum dibayar), `whatsapp_click`.
+- Di GA, matikan Enhanced measurement pada web stream: website sudah mengirim page view sendiri, dan fitur itu
+  bisa menghitung dobel serta mengirim alamat asli (termasuk ID pesanan).

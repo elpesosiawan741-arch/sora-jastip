@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Alert, Button, Spinner, api, cx, errorMessage, publicStorageUrl } from '@sora/client';
 import { formatIdr, SHOP_CATEGORY_LABELS, type StoreProductDetail, type StoreVariantView } from '@sora/shared';
+import { track } from '../analytics';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { WhatsAppFloat } from '../components/WhatsAppFloat';
@@ -68,6 +69,7 @@ export function StoreProductPage() {
       imagePath: variant.imagePaths[0] ?? p.imagePaths[0] ?? null,
       priceIdr: variant.priceIdr,
     });
+    track.addToCart({ id: p.id, name: p.name, variant: p.variants.length > 1 ? variant.label : '', priceIdr: variant.priceIdr, quantity: qty });
     if (goToCart) navigate('/keranjang');
     else setAdded(true);
   }

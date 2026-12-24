@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Alert, Button, Field, Spinner, TextArea, api, buttonClass, cx, errorMessage, publicStorageUrl, useAuth } from '@sora/client';
 import { formatIdr, type ShippingMode, type StoreQuoteView } from '@sora/shared';
+import { track } from '../analytics';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { cart, MAX_QTY, useCart } from '../store/cart';
@@ -64,6 +65,7 @@ export function CartPage() {
           expectedTotalIdr: quote.totalIdr,
         },
       });
+      track.orderPlaced(quote.totalIdr);
       cart.clear();
       navigate(`/akun/pesanan/${r.id}?baru=toko`);
     } catch (e) {

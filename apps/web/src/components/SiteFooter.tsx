@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { LEGAL_LABELS, LEGAL_PAGES, LEGAL_SLUGS, whatsappLink } from '@sora/shared';
+import { analyticsConfigured, resetConsent } from '../analytics';
 import { usePublicSettings } from '../usePublicSettings';
 import { Logo } from './Logo';
 
@@ -21,6 +22,9 @@ export function SiteFooter() {
             {LEGAL_PAGES.map((p) => (
               <li key={p}><Link to={`/kebijakan/${LEGAL_SLUGS[p]}`} className="hover:text-white">{LEGAL_LABELS[p]}</Link></li>
             ))}
+            {analyticsConfigured && (
+              <li><button type="button" onClick={resetConsent} className="hover:text-white">Pengaturan cookie</button></li>
+            )}
           </ul>
         </div>
         <div className="text-sm">
