@@ -30,7 +30,8 @@ export const analyticsConfigured = !!(GA_ID || META_PIXEL_ID);
 // ---- consent ----
 
 export type Consent = 'granted' | 'denied';
-const CONSENT_KEY = 'sora.analytics-consent.v1';
+/** Raise the version whenever a tool is added, so visitors are asked again. v1 = Google Analytics only, v2 = plus Meta Pixel. */
+const CONSENT_KEY = 'sora.analytics-consent.v2';
 const listeners = new Set<() => void>();
 let consent: Consent | null = readConsent();
 
