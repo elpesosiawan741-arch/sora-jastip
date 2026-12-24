@@ -49,6 +49,33 @@ export function ProductCard({ p }: { p: StoreProductCard }) {
   );
 }
 
+/** Prominent "can't find it? send us the link" box: shown beside the search and again below the products. */
+function RequestCallout({ big = false }: { big?: boolean }) {
+  return (
+    <Link
+      to="/akun/request-baru"
+      className={cx(
+        'group flex flex-1 flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl sm:flex-nowrap border-2 border-dashed border-brand-300 bg-white px-4 py-3 shadow-sm transition hover:border-brand-500 hover:shadow-md',
+        big && 'flex-col justify-center px-6 py-8 text-center sm:flex-row sm:text-left',
+      )}
+    >
+      <span className={cx('flex shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-700', big ? 'h-14 w-14' : 'h-11 w-11')} aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={big ? 'h-7 w-7' : 'h-5 w-5'}>
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        </svg>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={cx('block font-bold text-ink-900', big ? 'text-lg' : 'text-base')}>Barang yang dicari tidak ada di toko?</span>
+        <span className="mt-0.5 block text-sm text-ink-600">
+          Kirim link produk dari Amazon, Rakuten, Mercari, atau toko Jepang mana saja. Kami belikan untuk Anda.
+        </span>
+      </span>
+      <span className={cx(buttonClass('primary', big ? 'lg' : 'md'), 'w-full shrink-0 whitespace-nowrap group-hover:bg-brand-800 sm:w-auto')}>Kirim link →</span>
+    </Link>
+  );
+}
+
 export function StorePage() {
   const { data, error } = useCatalog();
   const [params, setParams] = useSearchParams();
@@ -73,11 +100,9 @@ export function StorePage() {
           <p className="mt-3 max-w-2xl text-ink-600">
             Barang pilihan dari marketplace dan toko di Jepang. Harga sudah termasuk pembelian, jasa, dan ongkir ke Indonesia. Tinggal klik beli.
           </p>
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Input placeholder="Cari produk" value={search} onChange={(e) => setSearch(e.target.value)} className="sm:max-w-sm" aria-label="Cari produk" />
-            <Link to="/akun/request-baru" className="text-sm font-medium text-brand-700 hover:underline">
-              Tidak ketemu? Kirim link produk sendiri →
-            </Link>
+          <div className="mt-6 flex flex-col gap-4 lg:flex-row lg:items-stretch">
+            <Input placeholder="Cari produk" value={search} onChange={(e) => setSearch(e.target.value)} className="lg:max-w-sm lg:self-center" aria-label="Cari produk" />
+            <RequestCallout />
           </div>
           {data && data.categories.length > 1 && (
             <div className="mt-5 flex flex-wrap gap-2" role="list" aria-label="Kategori">
@@ -123,6 +148,11 @@ export function StorePage() {
             {list.map((p) => (
               <ProductCard key={p.id} p={p} />
             ))}
+          </div>
+        )}
+        {list.length > 0 && (
+          <div className="mt-10">
+            <RequestCallout big />
           </div>
         )}
       </main>
