@@ -113,6 +113,7 @@ export function guessMarketplace(url: string): string {
     [/(^|\.)uniqlo\.com$/, 'Uniqlo'],
     [/(^|\.)suruga-ya\.jp$/, 'Suruga-ya'],
     [/(^|\.)fril\.jp$/, 'Rakuma'],
+    [/(^|\.)yodobashi\.com$/, 'Yodobashi'],
   ];
   return known.find(([re]) => re.test(host))?.[1] ?? host;
 }

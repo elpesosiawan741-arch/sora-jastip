@@ -92,7 +92,7 @@ function CaptureBookmark() {
             Kirim ke Sora
           </a>
         </li>
-        <li>Buka halaman produk di Amazon, Rakuten, Mercari, dll. (login admin di browser yang sama).</li>
+        <li>Buka halaman produk di Amazon, Rakuten, Mercari, Yodobashi, dll. (login admin di browser yang sama).</li>
         <li>Klik bookmark "Kirim ke Sora". Tab admin terbuka dan draft produk dibuat otomatis dengan foto, harga, dan isian AI.</li>
       </ol>
       <p className="text-xs text-ink-500">

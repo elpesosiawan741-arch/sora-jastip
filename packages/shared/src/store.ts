@@ -73,6 +73,7 @@ export const IMPORT_ALLOWED_DOMAINS = [
   'cosme.com',
   'donki.com',
   'pokemoncenter-online.com',
+  'yodobashi.com',
 ] as const;
 
 export function importHostAllowed(hostname: string): boolean {
@@ -200,6 +201,8 @@ export const productCaptureSchema = productImportSchema.extend({
     .array(z.string().max(2000).regex(/^https:\/\//, 'Foto harus https'))
     .max(20)
     .default([]),
+  /** Stock as the page shows it (Yodobashi); null when the bookmark could not tell. */
+  available: z.boolean().nullable().default(null),
   pageText: z.string().max(12_000).default(''),
   /** The page's product details / spec table (Amazon "Product Details", 登録情報), where weight and size are read first. */
   specText: z.string().max(4_000).default(''),

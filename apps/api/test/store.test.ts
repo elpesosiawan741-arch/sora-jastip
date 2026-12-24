@@ -269,6 +269,27 @@ describe('admin catalog', () => {
     expect(heavy.body.importNotes.join(' ')).toContain('tanpa kemasan');
   });
 
+  it('Yodobashi: imported from the bookmark, shop name instead of the brand, item figures as a lower bound, stock noted', async () => {
+    const r = await request(app)
+      .post('/api/v1/admin/products/import-page')
+      .set(bearer(orderAdmin))
+      .send({
+        url: 'https://www.yodobashi.com/product/100000001009730565/',
+        html: '<title>ヨドバシ.com - ワコム MovinkPad 通販【全品無料配達】</title><script type="application/ld+json">{"@type":"Product","brand":{"name":"ワコム"}}</script>',
+        name: 'ワコム WACOM Wacom MovinkPad Pro EVA Edition DTHA140EL0Z',
+        priceJpy: 181280,
+        available: false,
+        imageUrls: ['https://image.yodobashi.com/product/100/000/001/009/730/565/100000001009730565_10201_001.jpg'],
+        specText: '重量 : 0.699kg\n幅 : 323mm\n高さ : 5.9mm\n奥行き : 210mm',
+      })
+      .expect(201);
+    expect(r.body).toMatchObject({ storeName: 'Yodobashi', originalName: 'ワコム WACOM Wacom MovinkPad Pro EVA Edition DTHA140EL0Z' });
+    // 699 g beats the AI's 0.3 kg; the bare 32.3×21×0.6 cm is smaller than the AI's 20×15×6 packed size
+    expect(r.body.variants[0]).toMatchObject({ priceJpy: 181280, weightKg: 0.7, lengthCm: 20, widthCm: 15, heightCm: 6 });
+    expect(r.body.fieldSources).toMatchObject({ priceJpy: 'marketplace', weightKg: 'marketplace', sizeCm: 'ai' });
+    expect(r.body.importNotes.join(' ')).toContain('sedang habis');
+  });
+
   it('staff corrections are marked manual and kept when AI runs again', async () => {
     const r = await request(app)
       .patch(`/api/v1/admin/products/${productId}`)
