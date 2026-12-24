@@ -32,6 +32,15 @@ describe('parseProductSpecs', () => {
     expect(s.packageSizeCm).toBeNull();
   });
 
+  it('reads Yodobashi spec rows: one row per side, as item-only figures', () => {
+    const rows = ['ディスプレイ : 14インチ', '読取可能範囲 : 302×189mm', '重量 : 0.699kg', '幅 : 323mm', '高さ : 5.9mm', '奥行き : 210mm'];
+    const expected = { packageSizeCm: null, packageWeightKg: null, itemSizeCm: { lengthCm: 32.3, widthCm: 21, heightCm: 0.6 }, itemWeightKg: 0.699 };
+    expect(parseProductSpecs(rows.join('\n'))).toEqual(expected);
+    expect(parseProductSpecs('その他(外形・質量) : ●外形寸法（W×D×H）：323×210×5.9mm ●質量：699g')).toEqual(expected);
+    // a missing side is not a size
+    expect(parseProductSpecs('幅 : 323mm\n高さ : 5.9mm').itemSizeCm).toBeNull();
+  });
+
   it('package weight label wins over the plain weight label', () => {
     const s = parseProductSpecs('梱包重量：850g\n本体重量：600g');
     expect(s.packageWeightKg).toBe(0.85);

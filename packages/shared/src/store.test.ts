@@ -83,6 +83,7 @@ describe('import URL allowlist', () => {
     expect(importHostAllowed('item.rakuten.co.jp')).toBe(true);
     expect(importHostAllowed('www.amazon.co.jp')).toBe(true);
     expect(importHostAllowed('jp.mercari.com')).toBe(true);
+    expect(importHostAllowed('www.yodobashi.com')).toBe(true);
     expect(checkImportUrl('http://item.rakuten.co.jp/shop/item/')).toEqual({ ok: true, url: 'https://item.rakuten.co.jp/shop/item/' });
   });
 

@@ -278,6 +278,9 @@ function capturedProduct(c: ProductCapture): FetchedProduct {
     priceJpy: parsed.priceJpy ?? (c.priceJpy && c.priceJpy > 0 ? c.priceJpy : null),
     imageUrls: [...new Set([...parsed.imageUrls, ...c.imageUrls])].slice(0, 8),
     variants: c.variants && c.variants.items.length >= 2 ? c.variants : parsed.variants,
+    available: parsed.available ?? c.available,
+    // structured data there names the brand (ワコム), not the shop
+    storeName: /(^|\.)yodobashi\.com$/.test(new URL(c.url).hostname) ? guessMarketplace(c.url) : parsed.storeName,
     via: 'browser',
   };
 }

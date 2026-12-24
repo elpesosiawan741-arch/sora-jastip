@@ -1,7 +1,8 @@
 /**
  * Reads shipping weight and size from a store's product details text, before any AI guess.
  * Amazon "Product Details" / 登録情報 ("Package Dimensions : 14.71 x 5.51 x 2.39 cm; 21 g", "梱包サイズ", "商品の重量"),
- * Rakuten/Yahoo spec tables ("サイズ：約W30×D20×H10cm", "重量：約500g") and similar.
+ * Rakuten/Yahoo spec tables ("サイズ：約W30×D20×H10cm", "重量：約500g"), Yodobashi's one row per side ("幅 : 323mm",
+ * "高さ : 5.9mm", "奥行き : 210mm") and similar.
  *
  * Package figures (梱包, Package Dimensions) are what cargo weighs; item figures (本体, Item Weight) lack the packaging,
  * so callers treat them as a lower bound. Values without a unit are ignored (147×55×24 could be mm or cm).
@@ -41,6 +42,9 @@ const DIMS_RE = new RegExp(
 );
 const WEIGHT_RE = new RegExp(`${NUM}\\s*(kilograms|kg|キログラム|キロ|grams|g|グラム|pounds|lbs|lb|ounces|oz)(?![a-z])`, 'i');
 
+/** A spec row holding one side of the item; the three sides together make its size. */
+const SIDE_RE = new RegExp(`^\\s*(?:本体)?(?:(?<lengthCm>幅)|(?<widthCm>奥行き?)|(?<heightCm>高さ|厚さ|厚み))\\s*[:\\s]\\s*約?\\s*${NUM}\\s*${LEN_UNIT}\\s*$`, 'i');
+
 const CM_PER: Record<string, number> = { mm: 0.1, cm: 1, センチ: 1, m: 100, in: 2.54, inch: 2.54, inches: 2.54, インチ: 2.54 };
 const KG_PER: Record<string, number> = {
   kg: 1, kilograms: 1, キロ: 1, キログラム: 1, g: 0.001, grams: 0.001, グラム: 0.001, lb: 0.4536, lbs: 0.4536, pounds: 0.4536, oz: 0.02835, ounces: 0.02835,
@@ -66,6 +70,15 @@ function parseDims(seg: string): SizeCm | null {
   return { lengthCm: l!, widthCm: w!, heightCm: h! };
 }
 
+/** Reads "幅 : 323mm" into the matching side; the first value per side counts. */
+function readSide(line: string, sides: Partial<SizeCm>) {
+  const m = SIDE_RE.exec(line);
+  if (!m) return;
+  const side = (['lengthCm', 'widthCm', 'heightCm'] as const).find((k) => m.groups![k] !== undefined)!;
+  const cm = Math.round(Number(m[4]) * CM_PER[m[5]!.toLowerCase()]! * 10) / 10;
+  if (cm >= 0.1 && cm <= 300) sides[side] ??= cm;
+}
+
 function parseWeight(seg: string): number | null {
   const m = WEIGHT_RE.exec(seg);
   if (!m) return null;
@@ -80,7 +93,9 @@ export function parseProductSpecs(...texts: (string | null | undefined)[]): Prod
   const out: ProductSpecs = { packageSizeCm: null, packageWeightKg: null, itemSizeCm: null, itemWeightKg: null };
   for (const raw of texts) {
     if (!raw) continue;
+    const sides: Partial<SizeCm> = {};
     for (const line of normalize(raw).split(/\n+/)) {
+      readSide(line, sides);
       const hits = [...line.matchAll(LABEL_RE)];
       hits.forEach((hit, i) => {
         const kind = (Object.keys(hit.groups ?? {}) as Kind[]).find((k) => hit.groups![k] !== undefined);
@@ -107,6 +122,8 @@ export function parseProductSpecs(...texts: (string | null | undefined)[]): Prod
         }
       });
     }
+    const { lengthCm, widthCm, heightCm } = sides;
+    if (lengthCm && widthCm && heightCm) out.itemSizeCm ??= { lengthCm, widthCm, heightCm };
   }
   return out;
 }

@@ -10,6 +10,9 @@
  * Photos: Amazon's own gallery only (not review photos); elsewhere large, roughly square images near the top of the
  * page, and on Rakuten only the shop's own images (not Rakuten card banners).
  *
+ * Yodobashi: price (税込) and stock are read from the text right after the product name, photos by the product number in
+ * their file name. Its "バリエーション" are separate products with their own page, so each one is imported on its own.
+ *
  * Variants (Amazon): the page's colour/size list is read from Amazon's own script data, then each variant's page is
  * opened in the background from the admin's browser (same site, max 30, three at a time) for its photos, price and stock.
  * The import tab is opened right away (a pop-up opened later would be blocked) and filled in when done.
@@ -24,11 +27,11 @@ var h=location.hostname,parts=[],ti=q('title');
 if(ti)parts.push(ti.outerHTML);
 [].forEach.call(document.querySelectorAll('meta[property],meta[name],meta[itemprop]'),function(m){parts.push(m.outerHTML)});
 [].forEach.call(document.querySelectorAll('script[type="application/ld+json"]'),function(s){parts.push(s.outerHTML)});
-var html=parts.join('\n').slice(0,60000),name='',price=null,imgs=[],text='',amz=/(^|\.)amazon\.co\.jp$/.test(h);
+var html=parts.join('\n').slice(0,60000),name='',price=null,imgs=[],text='',stock=null,rows='',amz=/(^|\.)amazon\.co\.jp$/.test(h);
 function bal(s,i){var d=0,qt='',e=0;for(var j=i;j<s.length;j++){var c=s.charAt(j);if(qt){if(e)e=0;else if(c=='\\')e=1;else if(c==qt)qt='';continue}if(c=='"'||c=="'"){qt=c;continue}if(c=='{'||c=='[')d++;else if(c=='}'||c==']'){d--;if(!d)return s.slice(i,j+1)}}return null}
 function jv(s,k){var m=new RegExp('["\']'+k+'["\']\\s*:\\s*([\\[{])').exec(s);if(!m)return null;var b=bal(s,m.index+m[0].length-1);if(!b)return null;try{return JSON.parse(b)}catch(e){try{return JSON.parse(b.replace(/'/g,'"'))}catch(e2){return null}}}
 function tc(e){return e?String(e.textContent||'').replace(/\s+/g,' ').trim():''}
-function spec(d,max){var out=[],seen={},re=/dimension|weight|size|サイズ|寸法|重量|重さ|質量|梱包/i;[].forEach.call(d.querySelectorAll('tr,li,dt'),function(e){var x;if(e.tagName=='TR')x=[].map.call(e.children,tc).join(' : ');else if(e.tagName=='DT')x=tc(e)+' : '+tc(e.nextElementSibling);else x=tc(e);if(x.length<300&&re.test(x)&&/\d/.test(x)&&!seen[x]){seen[x]=1;out.push(x)}});return out.join('\n').slice(0,max)}
+function spec(d,max){var out=[],seen={},re=/dimension|weight|size|サイズ|寸法|重量|重さ|質量|梱包|幅|奥行|高さ|厚さ|厚み/i;[].forEach.call(d.querySelectorAll('tr,li,dt'),function(e){var x;if(e.tagName=='TR')x=[].map.call(e.children,tc).join(' : ');else if(e.tagName=='DT')x=tc(e)+' : '+tc(e.nextElementSibling);else x=tc(e);if(x.length<300&&re.test(x)&&/\d/.test(x)&&!seen[x]){seen[x]=1;out.push(x)}});return out.join('\n').slice(0,max)}
 function amzList(){var src='';[].forEach.call(document.scripts,function(s){var x=s.textContent||'';if(!src&&(x.indexOf('dimensionValuesDisplayData')>=0||x.indexOf('dimensionToAsinMap')>=0))src=x});if(!src)return null;
 var dv=jv(src,'dimensionValuesDisplayData'),nm=jv(src,'dimensionsDisplay');
 if(!dv){var mp=jv(src,'dimensionToAsinMap'),vv=jv(src,'variationValues'),dm=jv(src,'dimensions');if(mp&&vv&&dm){dv={};for(var k in mp){dv[mp[k]]=k.split('_').map(function(n,i){return(vv[dm[i]]||[])[+n]||''})}}}
@@ -53,12 +56,23 @@ if(li){var o=li.getAttribute('data-old-hires');if(o)imgs.push(o);var d=li.getAtt
 text=['#feature-bullets','#productOverview_feature_div','#detailBullets_feature_div','#productDetails_techSpec_section_1','#productDetails_detailBullets_sections1','#productDescription'].map(function(s){return t(q(s))}).filter(Boolean).join('\n')
 }
 if(!name)name=t(q('h1'));
+if(/(^|\.)yodobashi\.com$/.test(h)){
+var body=t(document.body),at=name?body.indexOf(name):-1;if(at>=0)body=body.slice(at+name.length);
+body=body.replace(/\n\s*(重量|質量|幅|奥行き?|高さ|厚さ|外形寸法|本体サイズ)[ \t]*\n+[ \t]*(?=[約\d])/g,'\n$1 : ');
+var buy=body.split(/この商品を(?:見|買|チェック)|おすすめ商品|関連商品/)[0].slice(0,3000).replace(/(?:希望小売|参考)価格[^\n]*/g,''),ym=/[￥¥]\s*([\d,]+)\s*[（(]税込/.exec(buy);
+if(ym)price=parseInt(ym[1].replace(/,/g,''),10)||null;
+var st=/(販売を?終了|販売休止|在庫なし|在庫切れ|品切れ)|カートに入れる|在庫あり|在庫残少/.exec(buy);if(st)stock=!st[1];
+var pid=(/\/product\/(\d+)/.exec(location.pathname)||[])[1],shots={};
+if(pid)(document.documentElement.innerHTML.replace(/\\\//g,'/').match(new RegExp('//image\\.yodobashi\\.com/product/[\\d/]+/'+pid+'_\\d+[\\w-]*\\.jpg','g'))||[]).forEach(function(u){var no=+u.split(pid+'_')[1].match(/^\d+/)[0],g=Math.floor((no-1)/5);if(!shots[g]||no<shots[g].no)shots[g]={no:no,u:'https:'+u}});
+imgs=Object.keys(shots).sort(function(a,b){return a-b}).map(function(g){return shots[g].u});
+text=body;rows=(body.match(/^(?:重量|質量|幅|奥行き?|高さ|厚さ|外形寸法|本体サイズ) : .*$/gm)||[]).join('\n').slice(0,500)
+}
 var shop=/(^|\.)rakuten\.co\.jp$/.test(h)?location.pathname.split('/')[1]:'';
 var big=imgs.length?[]:[].slice.call(document.images).filter(function(i){var s=i.currentSrc||i.src||'',r=i.getBoundingClientRect(),w=i.naturalWidth,ht=i.naturalHeight;if(!/^https:/.test(s)||w<300||ht<300||r.height<=0)return false;var a=w/ht;if(a<0.7||a>1.45)return false;if(r.top+window.scrollY>2200)return false;if(shop&&s.indexOf('/'+shop+'/')<0)return false;return true}).slice(0,8).map(function(i){return i.currentSrc||i.src});
 var seen={};imgs=imgs.concat(big).filter(function(u){if(!/^https:/.test(u)||u.length>2000||seen[u])return false;seen[u]=1;return true}).slice(0,12);
 if(!text)text=t(q('main')||document.body);
 text=text.replace(/\n{3,}/g,'\n\n').slice(0,6000);
-var data={url:location.href,html:html,name:name.slice(0,400),priceJpy:price,imageUrls:imgs,pageText:text,specText:spec(document,4000)};
+var data={url:location.href,html:html,name:name.slice(0,400),priceJpy:price,imageUrls:imgs,available:stock,pageText:text,specText:(spec(document,3400)+(rows?'\n'+rows:'')).trim()};
 function go(w){var u=A+'/products/import#'+encodeURIComponent(JSON.stringify(data));if(w)w.location.href=u;else if(!window.open(u,'_blank'))alert('Izinkan pop-up untuk '+h+', lalu klik tombol Kirim ke Sora lagi.')}
 var L=amz?amzList():null;
 if(!L){go(null);return}
