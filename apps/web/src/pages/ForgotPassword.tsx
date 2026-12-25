@@ -27,7 +27,7 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <AuthShell title="Lupa password" subtitle="Kami kirim link untuk membuat password baru ke email Anda." footer={<Link to="/masuk" className="font-semibold text-brand-700">Kembali ke halaman masuk</Link>}>
+    <AuthShell title="Lupa password" subtitle="Kami kirim link untuk membuat password baru ke email Anda." footer={<Link to="/masuk" className="font-semibold text-ink-900 underline underline-offset-4">Kembali ke halaman masuk</Link>}>
       {sent ? (
         <Alert tone="success">Jika email tersebut terdaftar, link reset password sudah dikirim. Periksa juga folder spam.</Alert>
       ) : (

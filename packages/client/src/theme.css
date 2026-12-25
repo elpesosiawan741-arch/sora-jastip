@@ -1,7 +1,11 @@
 /* Shared design tokens for both apps. Imported after `@import "tailwindcss"`. */
 @theme {
-  /* Corner radius of buttons; the customer site overrides it. */
+  /* Shapes the customer site overrides; these values are the admin look. */
   --radius-button: 0.75rem;
+  --radius-card: 1rem;
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --color-card-edge: #eef0f4;
+  --color-field: #dde1e8;
 
   --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 

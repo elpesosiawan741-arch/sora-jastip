@@ -33,12 +33,12 @@ export function LegalPage() {
     <div className="flex min-h-screen flex-col bg-washi">
       <SiteHeader />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6 sm:py-14">
-        <nav className="mb-6 flex flex-wrap gap-2 text-sm" aria-label="Halaman kebijakan">
+        <nav className="mb-10 flex flex-wrap gap-2 text-sm" aria-label="Halaman kebijakan">
           {LEGAL_PAGES.map((p) => (
             <Link
               key={p}
               to={`/kebijakan/${LEGAL_SLUGS[p]}`}
-              className={`rounded-full px-3 py-1 ring-1 ${LEGAL_SLUGS[p] === slug ? 'bg-brand-700 text-white ring-brand-700' : 'text-ink-700 ring-ink-200 hover:bg-ink-50'}`}
+              className={`inline-flex min-h-10 items-center rounded-full px-4 font-medium ${LEGAL_SLUGS[p] === slug ? 'bg-ink-900 text-white' : 'bg-white text-ink-800 hover:bg-kinari'}`}
             >
               {LEGAL_LABELS[p]}
             </Link>
@@ -48,8 +48,8 @@ export function LegalPage() {
         {!data && !error && <PageLoader />}
         {data && (
           <article>
-            <h1 className="text-3xl font-bold tracking-tight">{data.title}</h1>
-            {data.updatedAt && <p className="mt-1 text-sm text-ink-500">Terakhir diperbarui {formatDateTime(data.updatedAt)}</p>}
+            <h1 className="text-4xl font-bold leading-tight text-ink-900 sm:text-5xl">{data.title}</h1>
+            {data.updatedAt && <p className="mt-3 text-sm text-ink-600">Terakhir diperbarui {formatDateTime(data.updatedAt)}</p>}
             <div className="mt-6">
               <LegalText body={data.body} />
               {data.page === 'privacy' && <AnalyticsPolicy />}

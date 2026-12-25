@@ -130,3 +130,10 @@
 - Tahap berikutnya: masuk, daftar, dan akun.
 - Perbaikan kalkulator beranda: angka di luar batas (300 cm per sisi, 100 kg, ¥10.000.000) ditandai di kolomnya dan
   tidak dikirim ke API. Kolom isian tetap tampil saat ada error, jadi pengunjung bisa membetulkan angkanya.
+
+## 2026-12-25 — Tema baru di masuk, daftar, akun, dan kebijakan (tahap 3 dari 3)
+- Masuk, daftar, lupa password, dan lengkapi profil memakai layar terbagi dengan ilustrasi toko di desktop; di HP
+  langsung ke formulir. Halaman akun, detail pesanan, kebijakan, dan 404 mengikuti warna dan bentuk beranda.
+- Progres pesanan digambar sebagai tali merah dengan tujuh titik, seperti rel di beranda.
+- Kartu dan kolom isian di `packages/client` memakai token (`--radius-card`, `--shadow-card`, `--color-card-edge`,
+  `--color-field`). Nilai bawaannya adalah tampilan admin; website menimpanya di `apps/web/src/index.css`.

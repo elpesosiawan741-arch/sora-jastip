@@ -45,7 +45,7 @@ export function RegisterPage() {
       footer={
         <>
           Sudah punya akun?{' '}
-          <Link to={`/masuk?next=${encodeURIComponent(next)}`} className="font-semibold text-brand-700">
+          <Link to={`/masuk?next=${encodeURIComponent(next)}`} className="font-semibold text-ink-900 underline underline-offset-4">
             Masuk
           </Link>
         </>
@@ -66,11 +66,11 @@ export function RegisterPage() {
           <Input type="password" autoComplete="new-password" value={form.password} onChange={set('password')} />
         </Field>
         <label className="flex items-start gap-2.5 text-sm text-ink-700">
-          <input type="checkbox" className="mt-0.5 h-4 w-4 rounded border-ink-300 text-brand-700" checked={form.agree} onChange={set('agree')} />
+          <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-ink-900" checked={form.agree} onChange={set('agree')} />
           <span>
             Saya setuju data saya dipakai untuk memproses pesanan sesuai{' '}
-            <a href="/kebijakan/syarat-layanan" target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 underline">syarat layanan</a> dan{' '}
-            <a href="/kebijakan/kebijakan-privasi" target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 underline">kebijakan privasi</a> Sora Jastip.
+            <a href="/kebijakan/syarat-layanan" target="_blank" rel="noopener noreferrer" className="font-medium text-ink-900 underline">syarat layanan</a> dan{' '}
+            <a href="/kebijakan/kebijakan-privasi" target="_blank" rel="noopener noreferrer" className="font-medium text-ink-900 underline">kebijakan privasi</a> Sora Jastip.
           </span>
         </label>
         <Button type="submit" className="w-full" size="lg" loading={busy}>

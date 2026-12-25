@@ -53,9 +53,9 @@ export function ProfileForm({ initial, submitLabel, showAddress = true, onSaved 
         <Input type="tel" inputMode="tel" autoComplete="tel" placeholder="0812xxxxxxxx" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
       </Field>
       {showAddress && (
-        <fieldset className="space-y-4 rounded-xl bg-ink-50 p-4">
-          <legend className="px-1 text-sm font-semibold text-ink-800">Alamat pengiriman di Indonesia</legend>
-          <Field label="Nama penerima">
+        <fieldset className="space-y-4 border-t border-washi-200 pt-6">
+          <legend className="float-left mb-4 w-full font-serif text-xl font-bold text-ink-900">Alamat pengiriman di Indonesia</legend>
+          <Field label="Nama penerima" className="clear-both">
             <Input autoComplete="shipping name" {...addr('recipientName')} maxLength={100} />
           </Field>
           <Field label="Alamat lengkap" hint="Nama jalan, nomor rumah, RT/RW, patokan.">

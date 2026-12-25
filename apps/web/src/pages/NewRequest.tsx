@@ -110,14 +110,14 @@ export function NewRequestPage() {
   return (
     <form onSubmit={onSubmit} className="space-y-6" noValidate>
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Request produk baru</h1>
-        <p className="mt-1 text-sm text-ink-600">Tempel link produk dari toko Jepang. Kami tinjau lalu kirim penawaran. Belum ada pembayaran di tahap ini.</p>
+        <h1 className="text-4xl font-bold leading-tight text-ink-900 sm:text-5xl">Request produk baru</h1>
+        <p className="mt-2 text-ink-700">Tempel link produk dari toko Jepang. Kami tinjau lalu kirim penawaran. Belum ada pembayaran di tahap ini.</p>
       </div>
 
       {items.map((it, idx) => (
         <Card key={it.key} className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-ink-900">Produk {idx + 1}</h2>
+            <h2 className="text-xl font-bold text-ink-900">Produk {idx + 1}</h2>
             {items.length > 1 && (
               <button type="button" className="text-sm font-medium text-red-600" onClick={() => setItems((l) => l.filter((x) => x.key !== it.key))}>
                 Hapus
@@ -173,7 +173,7 @@ export function NewRequestPage() {
                 </div>
               ))}
               {it.images.length < 3 && (
-                <label className="flex h-20 w-20 cursor-pointer items-center justify-center rounded-lg border-2 border-dashed border-ink-200 text-xs text-ink-500 hover:border-brand-300">
+                <label className="flex h-20 w-20 cursor-pointer items-center justify-center rounded-lg border-2 border-dashed border-field text-xs text-ink-700 focus-within:border-ink-900 hover:border-ink-900">
                   {it.uploading ? 'Mengunggah…' : '+ Foto'}
                   <input type="file" accept="image/*" multiple className="sr-only" disabled={it.uploading} onChange={(e) => addImages(it, e.target.files)} />
                 </label>
@@ -198,7 +198,7 @@ export function NewRequestPage() {
       {error && <Alert tone="error">{error}</Alert>}
 
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-        <Link to="/akun/pesanan" className="py-2.5 text-center text-sm font-medium text-ink-600">
+        <Link to="/akun/pesanan" className="self-center px-4 py-3 text-center text-sm font-medium text-ink-700 underline underline-offset-4">
           Batal
         </Link>
         <Button type="submit" size="lg" loading={busy}>
