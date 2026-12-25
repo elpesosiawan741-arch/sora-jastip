@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Alert, Button, Spinner, api, cx, errorMessage, publicStorageUrl } from '@sora/client';
 import { formatIdr, SHOP_CATEGORY_LABELS, type StoreProductDetail, type StoreVariantView } from '@sora/shared';
@@ -40,6 +40,19 @@ export function StoreProductPage() {
   const photos = variant && variant.imagePaths.length ? variant.imagePaths : (p?.imagePaths ?? []);
   const shownPhoto = hoverPhoto ?? photos[photo] ?? photos[0];
 
+  // phones: keep price and buy button in reach while the main buttons are off screen
+  const buyRef = useRef<HTMLDivElement>(null);
+  const [buyInView, setBuyInView] = useState(true);
+  const canBuy = !!variant?.available;
+  useEffect(() => {
+    const el = buyRef.current;
+    if (!canBuy || !el) return;
+    const observer = new IntersectionObserver((entries) => setBuyInView(entries[entries.length - 1]!.isIntersecting));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [canBuy, p]);
+  const barVisible = canBuy && !buyInView;
+
   function choose(v: StoreVariantView) {
     setVariantId(v.id);
     setPhoto(0);
@@ -75,10 +88,10 @@ export function StoreProductPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-washi">
+    <div className={cx('flex min-h-screen flex-col bg-washi', barVisible && 'pb-20 lg:pb-0')}>
       <SiteHeader />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
-        <Link to="/toko" className="text-sm text-brand-700 hover:underline">
+        <Link to="/toko" className="text-sm font-medium text-ink-700 hover:underline">
           ← Kembali ke Toko
         </Link>
         {error && (
@@ -92,19 +105,19 @@ export function StoreProductPage() {
           </div>
         )}
         {p && variant && (
-          <div className="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-12">
+          <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-12">
             <div>
-              <div className="aspect-square overflow-hidden rounded-2xl bg-ink-50 ring-1 ring-ink-100">
+              <div className="aspect-square overflow-hidden rounded-xl bg-white">
                 {shownPhoto && <img src={publicStorageUrl(shownPhoto)} alt={p.variants.length > 1 ? `${p.name} (${variant.label})` : p.name} className="h-full w-full object-contain" />}
               </div>
               {photos.length > 1 && (
-                <div className="mt-3 flex gap-2 overflow-x-auto">
+                <div className="mt-3 flex gap-2.5 overflow-x-auto p-0.5">
                   {photos.map((path, i) => (
                     <button
                       key={path}
                       type="button"
                       onClick={() => setPhoto(i)}
-                      className={cx('h-16 w-16 flex-none overflow-hidden rounded-lg ring-2', i === photo ? 'ring-brand-600' : 'ring-transparent')}
+                      className={cx('h-16 w-16 flex-none overflow-hidden rounded-lg ring-2', i === photo ? 'ring-shu-500' : 'ring-transparent')}
                       aria-label={`Foto ${i + 1}`}
                     >
                       <img src={publicStorageUrl(path)} alt="" className="h-full w-full object-cover" loading="lazy" />
@@ -118,17 +131,17 @@ export function StoreProductPage() {
               <p className="text-sm text-ink-500">
                 {SHOP_CATEGORY_LABELS[p.shopCategory]}
               </p>
-              <h1 className="mt-2 text-2xl font-bold leading-snug tracking-tight text-ink-900 sm:text-3xl">{p.name}</h1>
+              <h1 className="mt-2 text-2xl font-bold leading-snug text-ink-900 sm:text-[2rem]">{p.name}</h1>
               {variant.hematPriceIdr != null && p.hemat ? (
                 <div className="mt-4">
-                  <p className="text-3xl font-extrabold text-brand-800">{formatIdr(variant.hematPriceIdr)}</p>
+                  <p className="font-serif text-4xl font-bold tabular-nums text-ink-900">{formatIdr(variant.hematPriceIdr)}</p>
                   <p className="mt-1 text-sm text-ink-700">
                     Kirim <strong>Hemat</strong>, {p.hemat.etaText}. Kirim <strong>Langsung</strong>
                     {p.langsungEtaText ? `, ${p.langsungEtaText}` : ''}: {formatIdr(variant.priceIdr)}.
                   </p>
                 </div>
               ) : (
-                <p className="mt-4 text-3xl font-extrabold text-brand-800">{formatIdr(variant.priceIdr)}</p>
+                <p className="mt-4 font-serif text-4xl font-bold tabular-nums text-ink-900">{formatIdr(variant.priceIdr)}</p>
               )}
               <p className="mt-1 text-sm text-ink-600">Sudah termasuk harga barang, jasa titip, dan ongkir kargo ke Indonesia.</p>
 
@@ -147,8 +160,8 @@ export function StoreProductPage() {
                         disabled={!v.available}
                         onClick={() => choose(v)}
                         className={cx(
-                          'rounded-xl px-3.5 py-2 text-sm ring-1 disabled:cursor-not-allowed disabled:opacity-40',
-                          v.id === variant.id ? 'bg-brand-50 font-semibold text-brand-800 ring-2 ring-brand-600' : 'text-ink-800 ring-ink-200 hover:bg-ink-50',
+                          'min-h-11 rounded-xl px-4 text-sm ring-1 disabled:cursor-not-allowed disabled:opacity-40',
+                          v.id === variant.id ? 'bg-ink-900 font-semibold text-white ring-ink-900' : 'bg-white text-ink-800 ring-ink-300 hover:ring-ink-900',
                         )}
                       >
                         {v.label}
@@ -163,20 +176,20 @@ export function StoreProductPage() {
                 <>
                   <div className="mt-6 flex items-center gap-3">
                     <span className="text-sm font-semibold text-ink-900">Jumlah</span>
-                    <div className="inline-flex items-center rounded-xl ring-1 ring-ink-200">
-                      <button type="button" className="px-3 py-2 text-lg disabled:opacity-40" onClick={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} aria-label="Kurangi">
+                    <div className="inline-flex items-center rounded-full bg-white ring-1 ring-ink-300">
+                      <button type="button" className="h-11 w-11 text-lg disabled:opacity-40" onClick={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} aria-label="Kurangi">
                         −
                       </button>
                       <span className="w-10 text-center font-semibold" aria-live="polite">
                         {qty}
                       </span>
-                      <button type="button" className="px-3 py-2 text-lg disabled:opacity-40" onClick={() => setQty((q) => Math.min(maxQty, q + 1))} disabled={qty >= maxQty} aria-label="Tambah">
+                      <button type="button" className="h-11 w-11 text-lg disabled:opacity-40" onClick={() => setQty((q) => Math.min(maxQty, q + 1))} disabled={qty >= maxQty} aria-label="Tambah">
                         +
                       </button>
                     </div>
                     {variant.stockLeft != null && <span className="text-sm text-amber-700">Sisa {variant.stockLeft}</span>}
                   </div>
-                  <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+                  <div ref={buyRef} className="mt-6 flex flex-col gap-3 sm:flex-row">
                     <Button size="lg" className="sm:flex-1" onClick={() => addToCart(true)}>
                       Beli sekarang
                     </Button>
@@ -201,7 +214,7 @@ export function StoreProductPage() {
                 </Alert>
               )}
 
-              <div className="mt-6 rounded-2xl bg-ink-50 p-4 text-sm leading-relaxed text-ink-700">
+              <div className="mt-8 rounded-xl bg-kinari p-5 text-sm leading-relaxed text-ink-800">
                 <p>
                   {p.hemat && (
                     <>
@@ -216,7 +229,7 @@ export function StoreProductPage() {
                 </p>
                 <p className="mt-2">
                   Barang dibeli setelah pembayaran terverifikasi, lalu diperiksa di gudang Jepang dan dikirim ke alamat Anda.{' '}
-                  <Link to="/kebijakan/barang-terlarang" className="text-brand-700 underline">
+                  <Link to="/kebijakan/barang-terlarang" className="font-medium underline">
                     Kebijakan barang terlarang
                   </Link>
                 </p>
@@ -224,8 +237,8 @@ export function StoreProductPage() {
 
               {p.description && (
                 <div className="mt-6">
-                  <h2 className="font-semibold text-ink-900">Deskripsi</h2>
-                  <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-700">{p.description}</p>
+                  <h2 className="text-xl font-bold text-ink-900">Deskripsi</h2>
+                  <p className="mt-2 whitespace-pre-line leading-relaxed text-ink-700">{p.description}</p>
                 </div>
               )}
             </div>
@@ -233,7 +246,18 @@ export function StoreProductPage() {
         )}
       </main>
       <SiteFooter />
-      <WhatsAppFloat message={p ? `Halo Sora Jastip, saya mau tanya produk ${p.name}.` : undefined} />
+      {barVisible && p && variant && (
+        <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-4 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-6px_24px_rgba(23,27,38,0.15)] lg:hidden">
+          <div className="min-w-0">
+            <p className="truncate text-sm text-ink-600">{p.variants.length > 1 ? variant.label : p.name}</p>
+            <p className="font-serif text-xl font-bold tabular-nums text-ink-900">{formatIdr((variant.hematPriceIdr != null && p.hemat ? variant.hematPriceIdr : variant.priceIdr) * qty)}</p>
+          </div>
+          <Button size="lg" className="flex-none" onClick={() => addToCart(true)}>
+            Beli
+          </Button>
+        </div>
+      )}
+      <WhatsAppFloat raised={barVisible} message={p ? `Halo Sora Jastip, saya mau tanya produk ${p.name}.` : undefined} />
     </div>
   );
 }
@@ -282,10 +306,14 @@ function OptionPicker({
                     title={soldOut ? `${x} (habis)` : x}
                     className={cx(
                       'relative rounded-xl text-sm ring-1 transition',
-                      swatches ? 'h-16 w-16 overflow-hidden p-0.5' : 'px-3.5 py-2',
-                      selected ? 'bg-brand-50 font-semibold text-brand-800 ring-2 ring-brand-600' : 'text-ink-800 ring-ink-200 hover:bg-ink-50',
+                      swatches ? 'h-16 w-16 overflow-hidden p-0.5' : 'min-h-11 px-4',
+                      selected
+                        ? swatches
+                          ? 'bg-white ring-2 ring-shu-500'
+                          : 'bg-ink-900 font-semibold text-white ring-ink-900'
+                        : 'bg-white text-ink-800 ring-ink-300 hover:ring-ink-900',
                       !combo && !selected && 'opacity-50',
-                      soldOut && !swatches && 'text-ink-400 line-through',
+                      soldOut && !swatches && cx('line-through', !selected && 'text-ink-500'),
                     )}
                   >
                     {swatches ? (

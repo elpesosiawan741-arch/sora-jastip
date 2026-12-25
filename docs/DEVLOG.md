@@ -120,3 +120,11 @@
   diperbarui, beranda menampilkan kalkulator berat yang lama.
 - Kode tiap halaman dimuat saat dibuka (selain beranda dan daftar toko).
 - Tahap berikutnya: toko, produk, dan keranjang; lalu masuk, daftar, dan akun.
+
+## 2026-12-25 — Tema baru di toko, produk, dan keranjang (tahap 2 dari 3)
+- Header toko dengan ilustrasi, kartu produk, halaman produk, dan keranjang memakai warna dan bentuk yang sama
+  dengan beranda. Bentuk tombol diatur lewat `--radius-button`: bulat di website, tetap seperti semula di admin.
+- Di HP, harga dan tombol "Beli" menempel di bawah layar selama tombol utama tidak terlihat.
+- Perbaikan: halaman produk dan keranjang tidak lagi melebar melewati layar HP; halaman yang baru dibuka selalu
+  mulai dari atas (sebelumnya keranjang bisa terbuka di posisi footer).
+- Tahap berikutnya: masuk, daftar, dan akun.

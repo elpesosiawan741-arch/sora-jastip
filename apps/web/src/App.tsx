@@ -6,6 +6,7 @@ import { Spinner } from '@sora/client';
 import { AppLayout } from './components/AppLayout';
 import { AnalyticsTracker } from './components/AnalyticsTracker';
 import { ConsentBanner } from './components/ConsentBanner';
+import { ScrollToTop } from './components/ScrollToTop';
 import { RequireAuth } from './components/RequireAuth';
 
 /** Loads a page's code only when it is opened, so the landing page stays light on phones. */
@@ -28,6 +29,7 @@ export function App() {
   return (
     <>
       <AnalyticsTracker />
+      <ScrollToTop />
       <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><Spinner className="h-8 w-8 text-brand-700" /></div>}>
       <Routes>
         <Route path="/" element={<LandingPage />} />

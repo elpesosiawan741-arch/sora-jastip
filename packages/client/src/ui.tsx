@@ -27,7 +27,7 @@ export function Button({ variant = 'primary', size = 'md', loading, className, c
       {...rest}
       disabled={disabled || loading}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+        'inline-flex items-center justify-center gap-2 rounded-button font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
         size === 'sm' && 'px-3 py-1.5 text-sm',
         size === 'md' && 'px-4 py-2.5 text-sm',
         size === 'lg' && 'px-6 py-3.5 text-base',
@@ -44,7 +44,7 @@ export function Button({ variant = 'primary', size = 'md', loading, className, c
 /** Same look as Button, for links (pass an <a> or router <Link> as child via className). */
 export function buttonClass(variant: Variant = 'primary', size: 'sm' | 'md' | 'lg' = 'md') {
   return cx(
-    'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2',
+    'inline-flex items-center justify-center gap-2 rounded-button font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2',
     size === 'sm' && 'px-3 py-1.5 text-sm',
     size === 'md' && 'px-4 py-2.5 text-sm',
     size === 'lg' && 'px-6 py-3.5 text-base',
