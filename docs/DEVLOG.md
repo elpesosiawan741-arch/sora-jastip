@@ -128,3 +128,5 @@
 - Perbaikan: halaman produk dan keranjang tidak lagi melebar melewati layar HP; halaman yang baru dibuka selalu
   mulai dari atas (sebelumnya keranjang bisa terbuka di posisi footer).
 - Tahap berikutnya: masuk, daftar, dan akun.
+- Perbaikan kalkulator beranda: angka di luar batas (300 cm per sisi, 100 kg, ¥10.000.000) ditandai di kolomnya dan
+  tidak dikirim ke API. Kolom isian tetap tampil saat ada error, jadi pengunjung bisa membetulkan angkanya.

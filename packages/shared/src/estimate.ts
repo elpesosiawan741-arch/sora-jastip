@@ -1,12 +1,15 @@
 import { z } from 'zod';
 import { cargoOptions, priceProductLine, type CargoOption, type CargoSettings, type PricingSettings, type ShippingMode } from './pricing';
 
-const side = z.coerce.number().positive().max(300).nullish();
+/** Largest values the public calculator accepts; the form checks the same limits before asking the API. */
+export const ESTIMATE_LIMITS = { priceJpy: 10_000_000, weightKg: 100, sideCm: 300 } as const;
+
+const side = z.coerce.number().positive().max(ESTIMATE_LIMITS.sideCm, `Ukuran maksimal ${ESTIMATE_LIMITS.sideCm} cm per sisi`).nullish();
 
 /** Input of the public price calculator on the landing page. */
 export const publicEstimateSchema = z.object({
-  priceJpy: z.coerce.number().int().min(1, 'Isi harga barang').max(10_000_000, 'Harga terlalu besar'),
-  weightKg: z.coerce.number().positive('Isi perkiraan berat').max(100, 'Berat maksimal 100 kg'),
+  priceJpy: z.coerce.number().int().min(1, 'Isi harga barang').max(ESTIMATE_LIMITS.priceJpy, 'Harga terlalu besar'),
+  weightKg: z.coerce.number().positive('Isi perkiraan berat').max(ESTIMATE_LIMITS.weightKg, `Berat maksimal ${ESTIMATE_LIMITS.weightKg} kg`),
   lengthCm: side,
   widthCm: side,
   heightCm: side,

@@ -52,7 +52,7 @@ describe('publicEstimate', () => {
   });
 
   it('rejects empty, zero and oversized input', () => {
-    for (const bad of [{}, { priceJpy: 0, weightKg: 1 }, { priceJpy: 100, weightKg: 0 }, { priceJpy: 100, weightKg: 101 }]) {
+    for (const bad of [{}, { priceJpy: 0, weightKg: 1 }, { priceJpy: 100, weightKg: 0 }, { priceJpy: 100, weightKg: 101 }, { priceJpy: 100, weightKg: 1, lengthCm: 301 }]) {
       expect(publicEstimateSchema.safeParse(bad).success).toBe(false);
     }
   });
