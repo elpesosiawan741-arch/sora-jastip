@@ -6,7 +6,7 @@ import { CartButton } from './CartButton';
 
 const nav = [
   { to: '/toko', label: 'Toko', end: false },
-  { to: '/akun/pesanan', label: 'Pesanan', end: true },
+  { to: '/akun/pesanan', label: 'Pesanan', end: false },
   { to: '/akun/request-baru', label: 'Request Baru', end: false },
   { to: '/akun/profil', label: 'Profil', end: false },
 ];
@@ -15,7 +15,7 @@ export function AppLayout() {
   const { profile, signOut } = useAuth();
   const navigate = useNavigate();
   return (
-    <div className="min-h-screen pb-24">
+    <div className="min-h-screen bg-washi pb-24">
       <header className="border-b border-ink-100 bg-white">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:px-6">
           <Link to="/" aria-label="Beranda Sora Jastip">
@@ -26,7 +26,7 @@ export function AppLayout() {
             <span className="hidden text-ink-600 sm:inline">Halo, {profile?.name?.split(' ')[0]}</span>
             <button
               type="button"
-              className="rounded-lg px-3 py-1.5 font-medium text-ink-700 hover:bg-ink-100"
+              className="min-h-11 rounded-button px-3 font-medium text-ink-700 hover:bg-washi"
               onClick={async () => {
                 await signOut();
                 navigate('/');
@@ -44,7 +44,7 @@ export function AppLayout() {
               end={n.end}
               className={({ isActive }) =>
                 cx(
-                  'whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium',
+                  'whitespace-nowrap border-b-[3px] px-3 py-3 text-sm font-semibold',
                   isActive ? 'border-shu-500 text-ink-900' : 'border-transparent text-ink-600 hover:text-ink-900',
                 )
               }
@@ -54,7 +54,7 @@ export function AppLayout() {
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
         {profile?.status === 'suspended' && (
           <Alert tone="warning" className="mb-5">
             Akun Anda sedang dinonaktifkan sehingga tidak bisa mengirim request baru. Silakan hubungi kami lewat WhatsApp.

@@ -19,12 +19,12 @@ const MAX_PROOF_MB = 5;
 
 function Row({ label, value, sub, strong }: { label: string; value: string; sub?: string; strong?: boolean }) {
   return (
-    <div className={cx('flex items-start justify-between gap-4 py-2', strong && 'text-base font-semibold')}>
+    <div className={cx('flex justify-between gap-4 py-2', strong ? 'items-baseline pt-4 text-base font-bold' : 'items-start')}>
       <div>
         <p className={strong ? 'text-ink-900' : 'text-ink-700'}>{label}</p>
         {sub && <p className="text-xs text-ink-500">{sub}</p>}
       </div>
-      <p className="whitespace-nowrap text-ink-900">{value}</p>
+      <p className={cx('whitespace-nowrap tabular-nums text-ink-900', strong && 'font-serif text-2xl sm:text-3xl')}>{value}</p>
     </div>
   );
 }
@@ -53,7 +53,7 @@ export function QuotationBreakdown({ q }: { q: QuotationDoc }) {
         />
       )}
       {q.cargo && describeCargoWeight(q.cargo).note && (
-        <p className="my-2 rounded-lg bg-brand-50 px-3 py-2 text-xs text-ink-700">{describeCargoWeight(q.cargo).note}</p>
+        <p className="my-2 rounded-lg bg-washi px-3 py-2 text-xs text-ink-700">{describeCargoWeight(q.cargo).note}</p>
       )}
       {!!q.cargo?.repackFeeIdr && <Row label="Biaya repack" value={formatIdr(q.cargo.repackFeeIdr)} />}
       {q.serviceCharge && <Row label={q.serviceCharge.label} value={formatIdr(q.serviceCharge.amountIdr)} />}
@@ -151,7 +151,7 @@ function QuotationCard({ order, q }: { order: OrderDoc; q: QuotationDoc }) {
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold">
+          <h2 className="text-xl font-bold text-ink-900">
             {order.source === 'store' ? 'Rincian tagihan' : `Penawaran harga${q.version > 1 ? ` (revisi ${q.version - 1})` : ''}`}
           </h2>
           {open && <p className="text-sm text-ink-600">Berlaku sampai {formatDateTime(q.expiresAt)}</p>}
@@ -162,7 +162,7 @@ function QuotationCard({ order, q }: { order: OrderDoc; q: QuotationDoc }) {
           </span>
         )}
       </div>
-      {q.customerMessage && <p className="mt-3 rounded-xl bg-sakura-50 px-4 py-3 text-sm text-ink-800">{q.customerMessage}</p>}
+      {q.customerMessage && <p className="mt-3 rounded-xl bg-kinari px-4 py-3 text-sm text-ink-900">{q.customerMessage}</p>}
       {order.source === 'store' && (
         <p className="mt-3 text-xs text-ink-600">
           Di tagihan, ongkir kargo digabung untuk seluruh pesanan sesuai total berat, jadi harga per barang tampil tanpa ongkir. Totalnya sama dengan di keranjang.
@@ -239,16 +239,16 @@ function ShippingChoice(props: { selected: boolean; onSelect: () => void; title:
       onClick={props.onSelect}
       aria-pressed={props.selected}
       className={cx(
-        'rounded-xl p-4 text-left ring-1 transition',
-        props.selected ? 'bg-brand-50 ring-2 ring-brand-600' : 'bg-white ring-ink-200 hover:ring-ink-300',
+        'rounded-xl border-[1.5px] p-4 text-left transition',
+        props.selected ? 'border-ink-900 bg-ink-900 text-white' : 'border-field bg-white text-ink-900 hover:border-ink-900',
       )}
     >
       <span className="flex items-baseline justify-between gap-2">
-        <span className="font-semibold text-ink-900">{props.title}</span>
-        {props.eta && <span className="text-xs text-ink-600">{props.eta}</span>}
+        <span className="font-semibold">{props.title}</span>
+        {props.eta && <span className="text-[13px]">{props.eta}</span>}
       </span>
-      <span className="mt-1 block text-lg font-bold text-ink-900">{formatIdr(props.total)}</span>
-      <span className="mt-1 block text-xs leading-relaxed text-ink-600">{props.note}</span>
+      <span className="mt-1 block text-lg font-bold tabular-nums">{formatIdr(props.total)}</span>
+      <span className="mt-1 block text-[13px] leading-relaxed">{props.note}</span>
     </button>
   );
 }
@@ -305,7 +305,7 @@ function PaymentSection({ order, q, payments, purpose, title, remaining, partlyP
 
   return (
     <Card>
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="text-xl font-bold text-ink-900">{title}</h2>
       {pending && (
         <Alert className="mt-3">Bukti bayar sudah kami terima dan sedang dicek oleh tim keuangan. Kami kabari setelah terverifikasi.</Alert>
       )}
@@ -325,7 +325,7 @@ function PaymentSection({ order, q, payments, purpose, title, remaining, partlyP
               </Select>
             </Field>
             {method && (
-              <div className="rounded-xl bg-ink-50 px-4 py-3 text-sm">
+              <div className="rounded-xl bg-kinari px-4 py-3 text-sm">
                 {method.accountNumber && (
                   <p>
                     <span className="text-ink-600">No. rekening/akun:</span> <strong className="select-all">{method.accountNumber}</strong>
@@ -416,7 +416,7 @@ function ExtraChargeCard({ order }: { order: OrderDoc }) {
 
   return (
     <Card>
-      <h2 className="text-lg font-semibold">Tagihan tambahan ongkir kargo</h2>
+      <h2 className="text-xl font-bold text-ink-900">Tagihan tambahan ongkir kargo</h2>
       {c && (
         <p className="mt-2 text-sm text-ink-700">
           Paket Anda ditimbang {c.chargeableKg} kg tertagih (estimasi di penawaran lebih ringan). Ongkir kargo menjadi {formatIdr(c.amountIdr)} dari estimasi{' '}

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { Alert, Button, Field, Spinner, TextArea, api, buttonClass, cx, errorMessage, publicStorageUrl, useAuth } from '@sora/client';
 import { formatIdr, type ShippingMode, type StoreQuoteView } from '@sora/shared';
 import { track } from '../analytics';
+import { Bag } from '../components/Bag';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { cart, MAX_QTY, useCart } from '../store/cart';
@@ -86,12 +87,7 @@ export function CartPage() {
         <h1 className="text-4xl font-bold leading-tight text-ink-900 sm:text-5xl">Keranjang</h1>
         {items.length === 0 ? (
           <div className="mt-8 rounded-xl bg-kinari px-6 py-14 text-center">
-            <svg viewBox="-50 -118 100 124" className="mx-auto h-28" aria-hidden="true">
-              <path d="M-34-84h68l6 84h-80z" fill="#fffaf0" stroke="#171b26" strokeWidth="3" />
-              <path d="M20-84h14l6 84H22z" fill="#d9cdb8" />
-              <path d="M-16-84c0-28 32-28 32 0" fill="none" stroke="#171b26" strokeWidth="4" />
-              <circle cx="-6" cy="-42" r="17" fill="#c8402e" />
-            </svg>
+            <Bag className="mx-auto h-28" />
             <p className="mt-5 font-serif text-2xl font-bold text-ink-900">Keranjang masih kosong</p>
             <p className="mt-2 text-ink-700">Pilih barang di Toko, atau kirim link barang yang Anda cari.</p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">

@@ -53,7 +53,7 @@ export function buttonClass(variant: Variant = 'primary', size: 'sm' | 'md' | 'l
 }
 
 const fieldBase =
-  'block w-full rounded-xl border-0 bg-white px-3.5 py-2.5 text-ink-900 ring-1 ring-inset ring-ink-200 placeholder:text-ink-400 focus:ring-2 focus:ring-inset focus:ring-brand-600 text-base sm:text-sm disabled:bg-ink-50 disabled:text-ink-500';
+  'block w-full rounded-xl border-0 bg-white px-3.5 py-2.5 text-ink-900 ring-1 ring-inset ring-field placeholder:text-ink-400 focus:ring-2 focus:ring-inset focus:ring-brand-600 text-base sm:text-sm disabled:bg-ink-50 disabled:text-ink-500';
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
   return <input ref={ref} {...rest} className={cx(fieldBase, className)} />;
@@ -82,7 +82,7 @@ export function Field({ label, hint, error, required, children, className }: { l
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx('rounded-2xl bg-white p-5 shadow-sm ring-1 ring-ink-100 sm:p-6', className)}>{children}</div>;
+  return <div className={cx('rounded-card bg-white p-5 shadow-card ring-1 ring-card-edge sm:p-6', className)}>{children}</div>;
 }
 
 export function Alert({ tone = 'info', children, className }: { tone?: 'info' | 'error' | 'success' | 'warning'; children: ReactNode; className?: string }) {

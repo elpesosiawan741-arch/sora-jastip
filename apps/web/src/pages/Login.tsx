@@ -37,7 +37,7 @@ export function LoginPage() {
       footer={
         <>
           Belum punya akun?{' '}
-          <Link to={`/daftar?next=${encodeURIComponent(next)}`} className="font-semibold text-brand-700">
+          <Link to={`/daftar?next=${encodeURIComponent(next)}`} className="font-semibold text-ink-900 underline underline-offset-4">
             Daftar
           </Link>
         </>
@@ -52,7 +52,7 @@ export function LoginPage() {
           <Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <div className="flex justify-end">
-          <Link to="/lupa-password" className="text-sm font-medium text-brand-700">
+          <Link to="/lupa-password" className="py-1 text-sm font-medium text-ink-900 underline underline-offset-4">
             Lupa password?
           </Link>
         </div>

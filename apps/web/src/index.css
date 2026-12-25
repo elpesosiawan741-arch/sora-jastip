@@ -11,6 +11,10 @@
   --color-shu-500: #c8402e;
   --color-shu-600: #ad3424;
   --radius-button: 99px;
+  --radius-card: 0.75rem;
+  --shadow-card: 0 0 #0000;
+  --color-card-edge: transparent;
+  --color-field: #a89f90;
   --color-ai: #22304d; /* indigo */
   --color-kinari: #ecdfc8; /* unbleached cloth */
 
