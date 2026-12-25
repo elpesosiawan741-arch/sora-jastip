@@ -1,37 +1,21 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { cx, WhatsAppIcon } from '@sora/client';
 import { whatsappLink } from '@sora/shared';
+import { Journey } from '../components/journey/Journey';
+import { PriceEstimator } from '../components/PriceEstimator';
 import { SiteHeader } from '../components/SiteHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { WhatsAppFloat } from '../components/WhatsAppFloat';
 import { usePublicSettings } from '../usePublicSettings';
 import { ProductCard, useCatalog } from './Store';
 
-/* Landing-only button styles: sumi (charcoal) primary, quiet outline secondary. */
 const btnBase = 'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900';
-const btnPrimary = cx(btnBase, 'bg-ink-900 px-6 py-3.5 text-base text-white hover:bg-ink-800');
 const btnOutline = cx(btnBase, 'bg-white/70 px-6 py-3.5 text-base text-ink-900 ring-1 ring-inset ring-ink-300 hover:bg-white hover:ring-ink-900');
 
-const sources = ['Amazon Japan', 'Rakuten', 'Mercari', 'Yahoo! Shopping', 'Daiso', 'Mode Off', 'Toko resmi merek'];
+const heading = 'font-serif text-3xl font-bold leading-tight text-ink-900 text-balance sm:text-5xl sm:leading-[1.1]';
 
-const steps: { title: string; body: string; points: string[] }[] = [
-  {
-    title: 'Kirim link produk',
-    body: 'Tempel link dari toko atau marketplace Jepang, lengkap dengan ukuran, warna, jumlah, dan catatan. Bisa banyak produk sekaligus.',
-    points: ['Gratis, tanpa kewajiban membeli', 'Atau pilih langsung dari Toko kami'],
-  },
-  {
-    title: 'Setujui penawaran, lalu bayar',
-    body: 'Tim kami mengecek produk dan mengirim penawaran yang merinci harga produk, biaya jasa, dan estimasi ongkos kirim.',
-    points: ['Bayar transfer, unggah bukti di akun', 'Pembayaran diverifikasi manual'],
-  },
-  {
-    title: 'Kami belikan, cek, dan kirim',
-    body: 'Produk dibeli dari penjual pilihan Anda, diterima di gudang kami di Jepang, diperiksa, difoto, ditimbang, lalu dikirim kargo ke alamat Anda.',
-    points: ['Status dan resi bisa dipantau dari akun', 'Beberapa pesanan bisa digabung'],
-  },
-];
+const sources = ['Amazon Japan', 'Rakuten', 'Mercari', 'Yahoo! Shopping', 'Daiso', 'Mode Off', 'Toko resmi merek'];
 
 const services: { title: string; body: string; icon: ReactNode }[] = [
   {
@@ -56,7 +40,11 @@ const services: { title: string; body: string; icon: ReactNode }[] = [
   },
 ];
 
-const trust = ['Harga dirinci sebelum bayar', 'Barang dicek dan difoto di Jepang', 'Status bisa dipantau dari akun'];
+const shippingFacts = [
+  ['Hemat atau Langsung', 'Hemat dikemas ulang dan dihitung dari berat asli. Langsung dikirim dengan kardus aslinya, lebih cepat, dan memakai yang lebih besar antara berat asli dan berat volume.'],
+  ['Selisih berat', 'Jika berat aktual jauh melebihi estimasi, kami minta persetujuan Anda dulu sebelum ada tambahan biaya.'],
+  ['Pantau dari akun', 'Status pesanan dan nomor resi pengiriman di Indonesia bisa dilihat kapan saja.'],
+];
 
 const faqs: { q: string; a: string; link?: { to: string; label: string } }[] = [
   {
@@ -99,78 +87,6 @@ const faqs: { q: string; a: string; link?: { to: string; label: string } }[] = [
   },
 ];
 
-function Eyebrow({ jp, children, light = false }: { jp: string; children: ReactNode; light?: boolean }) {
-  return (
-    <p className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold uppercase tracking-[0.18em]', light ? 'text-ink-300' : 'text-ink-500')}>
-      <span className="h-px w-6 bg-shu-500" aria-hidden="true" />
-      {children}
-      <span lang="ja" className={cx('whitespace-nowrap font-serif text-sm normal-case tracking-normal', light ? 'text-ink-400' : 'text-ink-400')} aria-hidden="true">
-        {jp}
-      </span>
-    </p>
-  );
-}
-
-function Seal({ className }: { className?: string }) {
-  return (
-    <span lang="ja" aria-hidden="true" className={cx('inline-flex h-11 w-11 items-center justify-center rounded-md border-2 border-shu-500 font-serif text-xl font-bold text-shu-500', className)}>
-      空
-    </span>
-  );
-}
-
-function Check({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 20 20" className={cx('h-4 w-4 flex-none', className)} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="m5 10.5 3 3 7-7" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-/** Illustrative quotation: shows what a customer receives, not live prices. */
-function QuotePreview() {
-  const rows = [
-    { label: 'Harga produk', note: '¥4.200 × 1', value: 'Rp 449.400' },
-    { label: 'Biaya jasa', note: 'tertulis per produk', value: 'Rp 45.000' },
-    { label: 'Estimasi ongkos kargo', note: 'berat tertagih 1 kg', value: 'Rp 120.000' },
-  ];
-  return (
-    <div className="relative">
-      <div className="absolute -inset-3 -z-10 rounded-[2rem] bg-gradient-to-br from-shu-50 via-white to-brand-50 blur-xl" aria-hidden="true" />
-      <div className="relative rounded-3xl bg-white p-6 shadow-[0_24px_60px_-28px_rgba(23,27,38,0.35)] ring-1 ring-ink-200/70 sm:p-7">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-500">Contoh penawaran</p>
-            <p className="mt-1.5 font-serif text-xl font-semibold text-ink-900">Tumbler stainless 500 ml</p>
-            <p className="mt-0.5 text-sm text-ink-500">dari toko online di Jepang</p>
-          </div>
-          <Seal className="rotate-[-8deg]" />
-        </div>
-        <dl className="mt-6 space-y-3.5 text-sm">
-          {rows.map((r) => (
-            <div key={r.label} className="flex items-baseline justify-between gap-4 border-b border-dashed border-ink-200 pb-3.5">
-              <dt>
-                <span className="text-ink-800">{r.label}</span>
-                <span className="block text-xs text-ink-400">{r.note}</span>
-              </dt>
-              <dd className="font-medium tabular-nums text-ink-900">{r.value}</dd>
-            </div>
-          ))}
-          <div className="flex items-baseline justify-between gap-4 pt-1">
-            <dt className="font-semibold text-ink-900">Total dibayar</dt>
-            <dd className="font-serif text-2xl font-bold tabular-nums text-ink-900">Rp 614.400</dd>
-          </div>
-        </dl>
-        <div className="mt-5 flex items-center gap-2 rounded-xl bg-washi px-3.5 py-2.5 text-xs text-ink-600">
-          <Check className="text-shu-500" />
-          Anda setujui dulu, baru bayar.
-        </div>
-        <p className="mt-3 text-[11px] leading-relaxed text-ink-400">Ilustrasi tampilan. Kurs, biaya jasa, dan tarif kargo yang berlaku tercantum di penawaran Anda.</p>
-      </div>
-    </div>
-  );
-}
-
 function FeaturedProducts() {
   const { data } = useCatalog();
   const available = (data?.products ?? []).filter((p) => !p.soldOut);
@@ -182,8 +98,7 @@ function FeaturedProducts() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <Eyebrow jp="店">Toko</Eyebrow>
-            <h2 className="mt-4 font-serif text-3xl font-semibold tracking-tight text-ink-900 sm:text-4xl">Produk pilihan minggu ini</h2>
+            <h2 className={heading}>Produk pilihan minggu ini</h2>
             <p className="mt-3 max-w-xl text-ink-600">Barang Jepang siap dipesan. Harga yang tertera sudah total, termasuk ongkos kirim ke Indonesia.</p>
           </div>
           <Link to="/toko" className="group inline-flex items-center gap-2 text-sm font-semibold text-ink-900">
@@ -258,7 +173,30 @@ function WeightCalculator() {
   );
 }
 
+/**
+ * Opens links such as /#faq from other pages at the right section. Runs again once the products have loaded,
+ * because they push the sections below them down, unless the visitor has already started scrolling.
+ */
+function useHashSection() {
+  const { data } = useCatalog();
+  const loaded = data !== null;
+  const moved = useRef(false);
+  useEffect(() => {
+    const stop = () => (moved.current = true);
+    const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+    events.forEach((e) => window.addEventListener(e, stop, { passive: true, once: true }));
+    return () => events.forEach((e) => window.removeEventListener(e, stop));
+  }, []);
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!id || moved.current) return;
+    const frame = requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'instant' }));
+    return () => cancelAnimationFrame(frame);
+  }, [loaded]);
+}
+
 export function LandingPage() {
+  useHashSection();
   const settings = usePublicSettings();
   const wa = settings?.whatsappNumber ? whatsappLink(settings.whatsappNumber, 'Halo Sora Jastip, saya mau tanya tentang titip beli dari Jepang.') : null;
 
@@ -266,55 +204,7 @@ export function LandingPage() {
     <div className="bg-washi text-ink-900">
       <SiteHeader />
 
-      {/* Hero */}
-      <section className="relative overflow-hidden">
-        <div className="bg-seigaiha pointer-events-none absolute inset-0 opacity-[0.045] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" aria-hidden="true" />
-        <div className="pointer-events-none absolute -right-40 -top-40 h-[34rem] w-[34rem] rounded-full bg-[radial-gradient(closest-side,rgba(200,64,46,0.10),transparent)]" aria-hidden="true" />
-        <div className="pointer-events-none absolute -left-40 top-24 h-[30rem] w-[30rem] rounded-full bg-[radial-gradient(closest-side,rgba(51,125,249,0.08),transparent)]" aria-hidden="true" />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-16 pt-12 sm:px-6 sm:pb-24 sm:pt-20 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
-          <div>
-            <Eyebrow jp="日本から">Jasa titip Jepang ke Indonesia</Eyebrow>
-            <h1 className="mt-6 font-serif text-[2.6rem] font-semibold leading-[1.12] tracking-tight text-ink-900 sm:text-6xl">
-              Belanja di Jepang,
-              <br />
-              terima di <span className="relative whitespace-nowrap">Indonesia<span className="absolute -bottom-1 left-0 h-[3px] w-full rounded-full bg-shu-500" aria-hidden="true" /></span>.
-            </h1>
-            <p className="mt-6 max-w-lg text-lg leading-relaxed text-ink-600">
-              Kirim link produk dari toko Jepang mana pun. Kami kirim penawaran yang dirinci, membelikannya untuk Anda, lalu mengirimnya sampai ke rumah.
-            </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <Link to="/akun/request-baru" className={btnPrimary}>
-                Kirim Request Produk
-                <span aria-hidden="true">→</span>
-              </Link>
-              <Link to="/toko" className={btnOutline}>
-                Belanja di Toko
-              </Link>
-            </div>
-            <p className="mt-4 text-sm text-ink-500">
-              Gratis mengirim request. Anda baru membayar setelah menyetujui penawaran.
-              {wa && (
-                <>
-                  {' '}
-                  <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-ink-800 underline decoration-ink-300 underline-offset-4 hover:decoration-ink-900">
-                    <WhatsAppIcon className="h-4 w-4 text-[#1f9d55]" />
-                    Tanya via WhatsApp
-                  </a>
-                </>
-              )}
-            </p>
-            <ul className="mt-10 grid gap-3 border-t border-ink-200/80 pt-6 text-sm text-ink-700 sm:grid-cols-3">
-              {trust.map((t) => (
-                <li key={t} className="flex items-start gap-2">
-                  <Check className="mt-0.5 text-shu-500" />
-                  {t}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <QuotePreview />
-        </div>
-      </section>
+      <Journey />
 
       {/* Where we buy from */}
       <section aria-label="Belanja dari" className="border-y border-ink-200/70 bg-white/60">
@@ -328,92 +218,54 @@ export function LandingPage() {
 
       <FeaturedProducts />
 
-      {/* How it works */}
-      <section id="cara-kerja" className="scroll-mt-20 border-t border-ink-200/70 bg-white py-16 sm:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <Eyebrow jp="流れ">Cara kerja</Eyebrow>
-          <h2 className="mt-4 max-w-2xl font-serif text-3xl font-semibold tracking-tight text-ink-900 sm:text-4xl">Tiga langkah dari link produk sampai barang di tangan Anda</h2>
-          <ol className="mt-12 grid gap-10 md:grid-cols-3 md:gap-8">
-            {steps.map((s, i) => (
-              <li key={s.title} className="relative md:pt-2">
-                <div className="flex items-center gap-4">
-                  <span className="font-serif text-5xl font-semibold leading-none text-ink-200">{String(i + 1).padStart(2, '0')}</span>
-                  {i < steps.length - 1 && <span className="hidden h-px flex-1 bg-ink-200 md:block" aria-hidden="true" />}
-                </div>
-                <h3 className="mt-5 text-xl font-semibold text-ink-900">{s.title}</h3>
-                <p className="mt-2.5 leading-relaxed text-ink-600">{s.body}</p>
-                <ul className="mt-4 space-y-2 text-sm text-ink-700">
-                  {s.points.map((pt) => (
-                    <li key={pt} className="flex items-start gap-2">
-                      <Check className="mt-0.5 text-shu-500" />
-                      {pt}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ol>
-          <div className="mt-12">
-            <Link to="/akun/request-baru" className={btnPrimary}>
-              Mulai dengan satu link
-              <span aria-hidden="true">→</span>
-            </Link>
+      {/* Price estimate and shipping */}
+      <section id="pengiriman" className="scroll-mt-16 bg-white py-16 sm:py-24">
+        <div className="mx-auto grid max-w-6xl items-start gap-x-16 gap-y-8 px-4 sm:px-6 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
+          <div>
+            <h2 className={heading}>Hitung sendiri sebelum titip</h2>
+            <p className="mt-4 max-w-md leading-relaxed text-ink-600">Isi harga di toko Jepang dan perkiraan beratnya. Rinciannya langsung berubah.</p>
           </div>
+          <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <PriceEstimator fallback={<WeightCalculator />} />
+          </div>
+          <dl className="space-y-6">
+            {shippingFacts.map(([t, b]) => (
+              <div key={t}>
+                <dt className="font-semibold text-ink-900">{t}</dt>
+                <dd className="mt-1 max-w-md leading-relaxed text-ink-600">{b}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
 
       {/* Services */}
-      <section id="layanan" className="scroll-mt-20 py-16 sm:py-24">
-        <div className="mx-auto grid max-w-6xl gap-12 px-4 sm:px-6 lg:grid-cols-[0.8fr_1.2fr]">
-          <div>
-            <Eyebrow jp="安心">Layanan</Eyebrow>
-            <h2 className="mt-4 font-serif text-3xl font-semibold tracking-tight text-ink-900 sm:text-4xl">Anda pilih produknya. Sisanya kami urus.</h2>
-            <p className="mt-4 max-w-md leading-relaxed text-ink-600">Pembelian, pemeriksaan, pengemasan, dan pengiriman dikerjakan tim kami di Jepang dan Indonesia.</p>
-          </div>
-          <div className="grid overflow-hidden rounded-3xl bg-ink-200/70 ring-1 ring-ink-200/70 sm:grid-cols-2" style={{ gap: '1px' }}>
+      <section id="layanan" className="scroll-mt-16 bg-ai py-16 text-white sm:py-24">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <h2 className={cx(heading, 'max-w-2xl text-white')}>Anda pilih produknya. Sisanya kami urus.</h2>
+          <div className="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2">
             {services.map((s) => (
-              <div key={s.title} className="bg-white p-6 sm:p-7">
-                <svg viewBox="0 0 24 24" className="h-7 w-7 text-ink-900" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  {s.icon}
-                </svg>
-                <h3 className="mt-5 text-lg font-semibold text-ink-900">{s.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-ink-600">{s.body}</p>
+              <div key={s.title} className="flex gap-5">
+                <span className="flex h-14 w-14 flex-none items-center justify-center rounded-full bg-white text-ai">
+                  <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {s.icon}
+                  </svg>
+                </span>
+                <div>
+                  <h3 className="text-lg font-semibold">{s.title}</h3>
+                  <p className="mt-1.5 leading-relaxed text-white/85">{s.body}</p>
+                </div>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Shipping */}
-      <section id="pengiriman" className="scroll-mt-20 border-t border-ink-200/70 py-16 sm:py-24">
-        <div className="mx-auto grid max-w-6xl items-start gap-12 px-4 sm:px-6 lg:grid-cols-2">
-          <div>
-            <Eyebrow jp="配送">Pengiriman</Eyebrow>
-            <h2 className="mt-4 font-serif text-3xl font-semibold tracking-tight text-ink-900 sm:text-4xl">Ongkos kirim yang bisa Anda hitung sendiri</h2>
-            <p className="mt-4 leading-relaxed text-ink-600">Ongkos kargo dihitung dari berat tertagih paket, yaitu yang lebih besar antara berat aktual dan berat volume.</p>
-            <dl className="mt-8 space-y-5">
-              {[
-                ['Estimasi di penawaran', 'Ongkos kargo di penawaran adalah estimasi sebelum barang ditimbang di gudang Jepang.'],
-                ['Selisih berat', 'Jika berat aktual jauh melebihi estimasi, kami minta persetujuan Anda dulu sebelum ada tambahan biaya.'],
-                ['Pantau dari akun', 'Status pesanan dan nomor resi pengiriman di Indonesia bisa dilihat kapan saja.'],
-              ].map(([t, b]) => (
-                <div key={t} className="border-l-2 border-ink-200 pl-4">
-                  <dt className="font-semibold text-ink-900">{t}</dt>
-                  <dd className="mt-1 text-sm leading-relaxed text-ink-600">{b}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-          <WeightCalculator />
-        </div>
-      </section>
-
       {/* FAQ */}
-      <section id="faq" className="scroll-mt-20 border-t border-ink-200/70 bg-white py-16 sm:py-24">
+      <section id="faq" className="scroll-mt-16 bg-kinari py-16 sm:py-24">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
           <div>
-            <Eyebrow jp="質問">FAQ</Eyebrow>
-            <h2 className="mt-4 font-serif text-3xl font-semibold tracking-tight text-ink-900 sm:text-4xl">Pertanyaan yang sering diajukan</h2>
+            <h2 className={heading}>Pertanyaan yang sering diajukan</h2>
             <p className="mt-4 max-w-sm leading-relaxed text-ink-600">Tidak menemukan jawabannya? Tim kami siap membantu sebelum Anda memesan.</p>
             {wa && (
               <a href={wa} target="_blank" rel="noopener noreferrer" className={cx(btnOutline, 'mt-6 px-5 py-3 text-sm')}>
@@ -422,7 +274,7 @@ export function LandingPage() {
               </a>
             )}
           </div>
-          <div className="divide-y divide-ink-200 border-y border-ink-200">
+          <div className="divide-y divide-ink-900/20 border-y border-ink-900/20">
             {faqs.map((f) => (
               <details key={f.q} className="group py-5">
                 <summary className="flex cursor-pointer list-none items-start justify-between gap-6 text-base font-semibold text-ink-900 [&::-webkit-details-marker]:hidden">
@@ -432,7 +284,7 @@ export function LandingPage() {
                     <span className="absolute left-1/2 top-0 h-3 w-px bg-ink-900 transition group-open:scale-y-0" />
                   </span>
                 </summary>
-                <p className="mt-3 pr-8 text-sm leading-relaxed text-ink-600">
+                <p className="mt-3 pr-8 leading-relaxed text-ink-700">
                   {f.a}
                   {f.link && (
                     <>
@@ -448,25 +300,20 @@ export function LandingPage() {
       </section>
 
       {/* CTA */}
-      <section className="px-4 py-16 sm:px-6 sm:py-24">
-        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-ink-900 px-6 py-14 text-center sm:px-12 sm:py-20">
-          <div className="bg-seigaiha pointer-events-none absolute inset-0 opacity-[0.07] invert" aria-hidden="true" />
-          <div className="relative">
-            <Seal className="mx-auto border-shu-500 bg-ink-900" />
-            <h2 className="mx-auto mt-6 max-w-xl font-serif text-3xl font-semibold tracking-tight text-white sm:text-4xl">Sudah punya produk incaran?</h2>
-            <p className="mx-auto mt-4 max-w-md text-ink-300">Kirim link-nya sekarang. Kami tinjau dan kirim penawaran ke akun Anda, gratis.</p>
-            <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-              <Link to="/akun/request-baru" className={cx(btnBase, 'bg-shu-500 px-6 py-3.5 text-base text-white hover:bg-shu-600')}>
-                Kirim Request Produk
-                <span aria-hidden="true">→</span>
-              </Link>
-              {wa && (
-                <a href={wa} target="_blank" rel="noopener noreferrer" className={cx(btnBase, 'px-6 py-3.5 text-base text-white ring-1 ring-inset ring-white/30 hover:bg-white/10')}>
-                  <WhatsAppIcon className="h-5 w-5" />
-                  Chat WhatsApp
-                </a>
-              )}
-            </div>
+      <section className="bg-shu-500 py-16 text-white sm:py-24">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <h2 className={cx(heading, 'max-w-xl text-white')}>Sudah punya link barangnya?</h2>
+          <p className="mt-4 max-w-md text-lg">Kirim sekarang. Kami tinjau dan kirim penawaran ke akun Anda, gratis.</p>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <Link to="/akun/request-baru" className={cx(btnBase, 'bg-white px-6 py-3.5 text-base text-ink-900 hover:bg-washi')}>
+              Kirim link produk
+            </Link>
+            {wa && (
+              <a href={wa} target="_blank" rel="noopener noreferrer" className={cx(btnBase, 'px-6 py-3.5 text-base text-white ring-1 ring-inset ring-white hover:bg-white/10')}>
+                <WhatsAppIcon className="h-5 w-5" />
+                Tanya via WhatsApp
+              </a>
+            )}
           </div>
         </div>
       </section>

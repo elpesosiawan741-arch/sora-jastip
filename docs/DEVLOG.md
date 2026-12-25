@@ -111,3 +111,12 @@
 - Peristiwa GA: `sign_up`, `request_submitted`, `add_to_cart`, `order_placed` (belum dibayar), `whatsapp_click`.
 - Di GA, matikan Enhanced measurement pada web stream: website sudah mengirim page view sendiri, dan fitur itu
   bisa menghitung dobel serta mengirim alamat asli (termasuk ID pesanan).
+
+## 2026-12-25 — Beranda baru: perjalanan paket (tahap 1 dari 3 tema baru)
+- Hero dan "Cara kerja" menjadi satu cerita yang bergerak saat digulir (`apps/web/src/components/journey/`).
+  Tanpa library animasi. Bila perangkat meminta gerakan dikurangi, adegannya tampil bersusun tanpa animasi.
+- Hitung harga di beranda memakai kurs dan tarif dari setting lewat `POST /api/v1/public/estimate` (tanpa login,
+  dibatasi 60 kali per menit). Persentase markup dan biaya kargo internal tidak dikirim. Selama API di VPS belum
+  diperbarui, beranda menampilkan kalkulator berat yang lama.
+- Kode tiap halaman dimuat saat dibuka (selain beranda dan daftar toko).
+- Tahap berikutnya: toko, produk, dan keranjang; lalu masuk, daftar, dan akun.
