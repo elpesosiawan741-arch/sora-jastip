@@ -35,6 +35,15 @@ describe('basics', () => {
     expect(JSON.stringify(r.body)).not.toMatch(/internalCost|markup/i);
   });
 
+  it('public estimate needs no login, follows the settings, and hides markup and internal cost', async () => {
+    const r = await request(app).post('/api/v1/public/estimate').send({ priceJpy: 4200, weightKg: 0.4 }).expect(200);
+    expect(r.body.langsung).toMatchObject({ chargeableKg: 1, cargoIdr: 295_000 });
+    expect(r.body.langsung.totalIdr).toBe(r.body.productIdr + r.body.serviceIdr + r.body.langsung.cargoIdr);
+    expect(r.body.hemat).toBeNull(); // off in the seed
+    expect(JSON.stringify(r.body)).not.toMatch(/internal|markup|percent/i);
+    await request(app).post('/api/v1/public/estimate').send({ priceJpy: 0 }).expect(400);
+  });
+
   it('rejects missing or forged tokens', async () => {
     await request(app).get('/api/v1/me').expect(401);
     await request(app).get('/api/v1/me').set('Authorization', 'Bearer nope').expect(401);

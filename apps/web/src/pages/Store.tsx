@@ -30,9 +30,9 @@ export function useCatalog() {
 export function ProductCard({ p }: { p: StoreProductCard }) {
   return (
     <Link to={`/toko/${p.slug}`} className="group flex flex-col overflow-hidden rounded-2xl bg-white ring-1 ring-ink-100 transition hover:shadow-md hover:ring-brand-200">
-      <div className="relative aspect-square bg-ink-50">
+      <div className="relative aspect-square overflow-hidden bg-ink-50">
         {p.imagePath && (
-          <img src={publicStorageUrl(p.imagePath)} alt={p.name} className={cx('h-full w-full object-cover transition group-hover:scale-[1.02]', p.soldOut && 'opacity-50')} loading="lazy" />
+          <img src={publicStorageUrl(p.imagePath)} alt={p.name} className={cx('absolute inset-0 h-full w-full object-cover transition group-hover:scale-[1.02]', p.soldOut && 'opacity-50')} loading="lazy" />
         )}
         {p.soldOut && <span className="absolute left-2 top-2 rounded-full bg-ink-900/80 px-2.5 py-1 text-xs font-semibold text-white">Habis</span>}
       </div>

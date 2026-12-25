@@ -9,3 +9,4 @@ export * from './finance';
 export * from './legal';
 export * from './store';
 export * from './productSpecs';
+export * from './estimate';

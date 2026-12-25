@@ -10,6 +10,8 @@
   --color-shu-50: #fbefec;
   --color-shu-500: #c8402e;
   --color-shu-600: #ad3424;
+  --color-ai: #22304d; /* indigo */
+  --color-kinari: #ecdfc8; /* unbleached cloth */
 
   /* Customer site palette: brand becomes sumi (warm charcoal) to match the landing page.
      Admin keeps the blue palette from packages/client/src/theme.css. */

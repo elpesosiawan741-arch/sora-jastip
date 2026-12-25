@@ -8,6 +8,15 @@ import './index.css';
 
 bootstrap();
 
+// A tab opened before a deploy asks for page files that no longer exist: reload once to get the new version.
+window.addEventListener('vite:preloadError', (event) => {
+  const key = 'sora-reloaded-at';
+  if (Date.now() - Number(sessionStorage.getItem(key) ?? 0) < 60_000) return;
+  sessionStorage.setItem(key, String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
